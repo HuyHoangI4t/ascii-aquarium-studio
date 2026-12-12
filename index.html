@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ASCII Aquarium Studio</title>
+  <style>
+    :root { color-scheme: dark; --accent:#67e8f9; --bg:#020813; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; overflow:hidden; background:var(--bg); color:#e6edf7; font:600 16px/1.4 system-ui,sans-serif; }
+    canvas { position:fixed; inset:0; width:100%; height:100%; }
+    .panel { position:fixed; z:3; left:50%; top:50%; transform:translate(-50%,-50%); width:min(420px,calc(100vw - 32px)); border:1px solid #334155; border-radius:24px; background:rgba(8,15,35,.92); box-shadow:0 24px 80px #000; padding:24px; text-align:center; backdrop-filter:blur(16px); }
+    .panel h1 { margin:8px 0 6px; font-size:24px; }
+    .panel p { margin:0 0 18px; color:#94a3b8; }
+    .choices { display:grid; gap:10px; }
+    button, input { font:inherit; }
+    button { border:1px solid #475569; border-radius:14px; background:#0f172a; color:#e6edf7; padding:13px 14px; cursor:pointer; }
+    button.primary { border-color:#22d3ee; background:#083344; color:#cffafe; }
+    button:active { transform:scale(.98); }
+    .hidden { display:none !important; }
+    #controls { position:fixed; z:3; right:14px; bottom:14px; display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; max-width:min(520px,calc(100vw - 28px)); }
+    #controls button { padding:9px 12px; background:rgba(8,15,35,.88); backdrop-filter:blur(12px); }
+    #status { position:fixed; z:3; left:14px; top:14px; border:1px solid #334155; border-radius:999px; background:rgba(8,15,35,.82); padding:8px 12px; color:#67e8f9; font-size:13px; }
+    #pin { position:fixed; z:3; left:14px; top:54px; border:1px solid #334155; border-radius:14px; background:rgba(8,15,35,.82); padding:10px 12px; }
+    #pin strong { color:#67e8f9; font:800 24px/1 ui-monospace,monospace; letter-spacing:.18em; }
+    #remote .panel { position:relative; inset:auto; transform:none; width:100%; min-height:100vh; border:0; border-radius:0; display:flex; flex-direction:column; justify-content:center; }
+    #remote input { width:100%; border:1px solid #0891b2; border-radius:14px; background:#020617; color:#67e8f9; padding:14px; text-align:center; font:800 24px ui-monospace,monospace; letter-spacing:.35em; text-transform:uppercase; }
+  </style>
+</head>
+<body>
+  <canvas id="tank" aria-label="ASCII aquarium"></canvas>
+  <div id="status">>_ ASCII AQUARIUM</div>
+  <div id="pin" class="hidden">PIN <strong id="pinValue">----</strong></div>
+
+  <div id="landing" class="panel">
+    <div style="font-size:44px">🐟</div>
+    <h1>ASCII Aquarium Studio</h1>
+    <p>Bể cá ASCII tương tác trên máy tính và điện thoại.</p>
+    <div class="choices">
+      <button id="desktop" class="primary">🖥️ Màn hình máy tính</button>
+      <button id="remote">📱 Điện thoại điều khiển</button>
+    </div>
+  </div>
+
+  <div id="remote" class="hidden">
+    <div class="panel">
+      <div style="font-size:44px">📱</div>
+      <h1>Kết nối với bể cá</h1>
+      <p>Nhập mã PIN hiển thị trên máy tính.</p>
+      <input id="pinInput" maxlength="4" placeholder="A7K9" autocomplete="off">
+      <div style="height:10px"></div>
+      <button id="join" class="primary">Kết nối</button>
+      <p id="remoteStatus" style="margin-top:12px"></p>
+      <button id="back" style="margin-top:8px">Quay lại</button>
+    </div>
+  </div>
+
+  <div id="controls" class="hidden">
+    <button id="feed">🥡 Rắc cám</button>
+    <button id="bubble">🫧 Sủi oxy</button>
+    <button id="fish">🐟 Thêm cá</button>
+  </div>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script>
+  (() => {
+    const tank = document.querySelector('#tank');
+    const ctx = tank.getContext('2d');
+    const landing = document.querySelector('#landing');
+    const remote = document.querySelector('#remote');
+    const controls = document.querySelector('#controls');
+    const status = document.querySelector('#status');
+    const pinBox = document.querySelector('#pin');
+    const pinValue = document.querySelector('#pinValue');
+    let W=0,H=0,DPR=1,mode='landing',peer=null,conn=null,pin='';
+    let fishes=[],food=[],bubbles=[];
+    const colors=['#22d3ee','#fbbf24','#fb7185','#4ade80','#c084fc'];
+
+    function resize(){
+      DPR=Math.min(devicePixelRatio||1,2); W=innerWidth; H=innerHeight;
+      tank.width=W*DPR; tank.height=H*DPR; ctx.setTransform(DPR,0,0,DPR,0,0);
+    }
+    addEventListener('resize',resize); resize();
+
+    function addFish(x=W*.5,y=H*.45){
+      const dir=Math.random()<.5?-1:1;
+      fishes.push({x,y,dir,vx:dir*(.5+Math.random()),vy:(Math.random()-.5)*.25,
+        phase:Math.random()*6.28,color:colors[Math.random()*colors.length|0]});
+    }
+    for(let i=0;i<12;i++) addFish(60+Math.random()*Math.max(120,W-120),100+Math.random()*Math.max(100,H*.55));
+    for(let i=0;i<20;i++) bubbles.push({x:Math.random()*W,y:Math.random()*H,v:.3+Math.random()});
+
+    function draw(t){
+      ctx.fillStyle='#020813'; ctx.fillRect(0,0,W,H);
+      ctx.font='bold 13px monospace'; ctx.textAlign='center';
+      ctx.strokeStyle='rgba(56,189,248,.25)';
+      ctx.beginPath();
+      for(let x=0;x<W;x+=16){
+        const y=H*.82+Math.sin(x*.02+t*.0007)*8;
+        x?ctx.lineTo(x,y):ctx.moveTo(x,y);
+      }
+      ctx.stroke();
+      ctx.fillStyle='rgba(56,189,248,.12)';
+      ctx.fillRect(0,H*.82,W,H*.18);
+      ctx.fillStyle='#94a3b8';
+      for(let x=12;x<W;x+=18){
+        const y=H*.82+((x*7)%7);
+        ctx.fillText(['.',':','+'][(x/18|0)%3],x,y);
+      }
+      ctx.fillStyle='rgba(125,211,252,.7)';
+      bubbles.forEach(b=>{
+        b.y-=b.v; b.x+=Math.sin(b.y*.02)*.25;
+        if(b.y<35){b.y=H*.82;b.x=Math.random()*W;}
+        ctx.fillText(['·','o','O'][b.v*3|0],b.x,b.y);
+      });
+      fishes.forEach(f=>{
+        f.phase+=.03; f.x+=f.vx; f.y+=f.vy+Math.sin(f.phase)*.12;
+        if(f.x<25||f.x>W-25){f.dir*=-1;f.vx*=-1;}
+        if(f.y<55)f.vy=Math.abs(f.vy);
+        if(f.y>H*.78)f.vy=-Math.abs(f.vy);
+        ctx.fillStyle=f.color;
+        ctx.shadowColor=f.color; ctx.shadowBlur=8;
+        ctx.fillText(f.dir>0?'&lt;&lt;((°&gt;':'&lt;°))&gt;&gt;',f.x,f.y);
+      });
+      ctx.shadowBlur=0;
+      food.forEach((p,i)=>{
+        p.y+=p.v; p.x+=Math.sin(p.a)*.25; p.a+=.06;
+        ctx.fillStyle=p.c; ctx.fillText(p.ch,p.x,p.y);
+        if(p.y>H*.82||p.life--<0) food.splice(i,1);
+      });
+      ctx.fillStyle='#38bdf8';
+      ctx.fillText('+ - '.repeat(Math.ceil(W/120)),W/2,27);
+      requestAnimationFrame(draw);
+    }
+    requestAnimationFrame(draw);
+
+    function drop(x=W*.5,y=45,count=7){
+      for(let i=0;i<count;i++) food.push({x:x+(Math.random()-.5)*50,y:y+Math.random()*12,
+        v:.55+Math.random()*.7,a:Math.random()*6,ch:['·','•','*'][i%3],c:'#fbbf24',life:800});
+    }
+    tank.addEventListener('pointerdown',e=>{
+      if(mode==='desktop') drop(e.clientX,e.clientY);
+      else if(mode==='remote') send({type:'feed',x:e.clientX/W,y:e.clientY/H});
+    });
+
+    function createPin(){
+      const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      return Array.from({length:4},()=>chars[Math.random()*chars.length|0]).join('');
+    }
+    function send(data){ if(conn&&conn.open){try{conn.send(data)}catch(e){}} }
+    function enterDesktop(){
+      mode='desktop'; landing.classList.add('hidden'); controls.classList.remove('hidden');
+      pin=createPin(); pinValue.textContent=pin; pinBox.classList.remove('hidden');
+      status.textContent='● Đang tạo phòng P2P';
+      if(!window.Peer){status.textContent='● Chế độ hiển thị (PeerJS chưa tải)';return;}
+      peer=new Peer('ascii-aqua-'+pin,{debug:0});
+      peer.on('open',()=>status.textContent='● Sẵn sàng kết nối');
+      peer.on('connection',c=>{
+        conn=c; status.textContent='● Đã kết nối thiết bị';
+        c.on('data',d=>{
+          if(d.type==='feed')drop(d.x*W,d.y*H,9);
+          if(d.type==='bubble')for(let i=0;i<24;i++)bubbles.push({x:W*(.2+Math.random()*.6),y:H*.82,v:.5+Math.random()});
+          if(d.type==='fish')addFish();
+        });
+        c.on('close',()=>status.textContent='● Chờ thiết bị nối lại');
+      });
+    }
+    function enterRemote(){
+      mode='remote'; landing.classList.add('hidden'); remote.classList.remove('hidden');
+      controls.classList.remove('hidden'); pinBox.classList.add('hidden');
+    }
+    function join(){
+      pin=document.querySelector('#pinInput').value.trim().toUpper();
+      if(pin.length!==4){document.querySelector('#remoteStatus').textContent='Nhập đủ 4 ký tự';return;}
+      document.querySelector('#remoteStatus').textContent='Đang kết nối…';
+      if(!window.Peer){document.querySelector('#remoteStatus').textContent='Không tải được PeerJS';return;}
+      peer=new Peer({debug:0});
+      peer.on('open',()=>{
+        conn=peer.connect('ascii-aqua-'+pin,{reliable:true});
+        conn.on('open',()=>{
+          document.querySelector('#remoteStatus').textContent='Đã kết nối!';
+          status.textContent='● Thiết bị điều khiển';
+        });
+        conn.on('close',()=>document.querySelector('#remoteStatus').textContent='Mất kết nối');
+      });
+      peer.on('error',()=>document.querySelector('#remoteStatus').textContent='Không tìm thấy mã PIN');
+    }
+    document.querySelector('#desktop').onclick=enterDesktop;
+    document.querySelector('#remote').onclick=enterRemote;
+    document.querySelector('#join').onclick=join;
+    document.querySelector('#back').onclick=()=>location.reload();
+    document.querySelector('#feed').onclick=()=>mode==='desktop'?drop(W*.5,55,12):send({type:'feed',x:.5,y:.08});
+    document.querySelector('#bubble').onclick=()=>mode==='desktop'?forBubbles():send({type:'bubble'});
+    document.querySelector('#fish').onclick=()=>mode==='desktop'?addFish():send({type:'fish'});
+    function forBubbles(){for(let i=0;i<24;i++)bubbles.push({x:W*(.2+Math.random()*.6),y:H*.82,v:.5+Math.random()});}
+
+    const params=new URLSearchParams(location.search);
+    const auto=params.get('join');
+    if(auto){enterRemote();document.querySelector('#pinInput').value=auto.slice(0,4).toUpperCase();}
+  })();
+  </script>
+</body>
+</html>
