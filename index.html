@@ -93,7 +93,7 @@
     <div class="w-full max-w-md rounded-3xl bg-slate-900/95 border border-white/15 p-6 shadow-[0_24px_64px_rgba(0,0,0,0.85)] text-center space-y-5 relative z-10">
       <div class="space-y-1.5">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 font-ascii text-xs font-bold">
-          <span>><(((º></span>
+          <span>&gt;&lt;(((º&gt;</span>
           <span>ASCII AQUARIUM STUDIO</span>
         </div>
         <h1 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight pt-1">
@@ -270,7 +270,7 @@
 
       <div class="flex-1 rounded-2xl bg-slate-900/85 border border-white/12 p-3.5 space-y-3">
 
-        <!-- TAB 1: GÓI CÁM NGHIÊNG & LẮC + THẢ MỒI -->
+        <!-- TAB 1: GÓI CÁM NGHIÊNG & LẮC + CHỐT 2 ĐỈNH MÀN HÌNH -->
         <div id="rpanel-feed" class="space-y-3">
           <div class="relative rounded-2xl bg-slate-950/90 border border-amber-400/35 p-3 overflow-hidden">
             <div class="flex items-center justify-between gap-2 mb-1.5">
@@ -291,6 +291,25 @@
               <canvas id="pouch-canvas" class="block w-full h-full"></canvas>
               <div id="pouch-status-badge" class="pointer-events-none absolute bottom-1.5 right-2 text-[10px] font-ascii text-slate-400">
                 Cúi: 0° | Vị trí: 50%
+              </div>
+            </div>
+
+            <!-- Khung định vị 2 đỉnh giới hạn bể trên màn hình máy tính -->
+            <div class="mt-2.5 p-2 rounded-xl bg-slate-900/90 border border-cyan-400/25 space-y-1.5">
+              <div class="flex items-center justify-between text-[10px]">
+                <span class="text-cyan-300 font-bold">📐 Khóa 2 đỉnh mép bể (Trỏ ĐT vào 2 mép màn hình):</span>
+                <span id="bound-status-text" class="text-slate-400 font-ascii">Mặc định (±35°)</span>
+              </div>
+              <div class="grid grid-cols-3 gap-1.5">
+                <button type="button" onclick="window.setTankBoundary('left')" id="btn-bound-left" class="py-1.5 px-2 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 active:scale-95 border border-cyan-400/40 text-cyan-200 text-[10px] font-bold transition">
+                  📍 Chốt đỉnh Trái
+                </button>
+                <button type="button" onclick="window.setTankBoundary('right')" id="btn-bound-right" class="py-1.5 px-2 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 active:scale-95 border border-cyan-400/40 text-cyan-200 text-[10px] font-bold transition">
+                  📍 Chốt đỉnh Phải
+                </button>
+                <button type="button" onclick="window.resetTankBoundary()" class="py-1.5 px-2 rounded-lg bg-white/8 hover:bg-white/15 active:scale-95 border border-white/15 text-slate-300 text-[10px] font-semibold transition">
+                  ↺ Reset biên
+                </button>
               </div>
             </div>
 
@@ -784,7 +803,6 @@
 
       const st = SUBSTRATE_STYLES[soilKind] || SUBSTRATE_STYLES.adasoil;
 
-      // 1. Đá & Gỗ lũa (textBaseline = 'bottom' cắm sâu 4px xuống nền đất)
       (rocksList || []).forEach(rock => {
         const tpl = HARDSCAPE_TEMPLATES[rock.type] || HARDSCAPE_TEMPLATES.seiryu;
         const rx = rock.normX;
@@ -841,7 +859,6 @@
         }
       });
 
-      // 2. Cây thủy sinh (gốc cắm sâu 4px xuống đất nền)
       (plantsList || []).forEach(p => {
         const rx = p.normX;
         const cx = rx * W;
@@ -921,7 +938,6 @@
         }
       });
 
-      // 3. Lớp đất nền ASCII từ getGroundY(rx, H, terrainArr) xuống đáy
       const cellW = Math.max(8, Math.round(12 * scaleFactor));
       const cellH = Math.max(9, Math.round(13 * scaleFactor));
       const sCols = Math.ceil(W / cellW);
@@ -952,7 +968,6 @@
         }
       }
 
-      // Đường viền địa hình mặt đất
       targetCtx.beginPath();
       for (let i = 0; i < TERRAIN_POINTS; i++) {
         const rx = i / (TERRAIN_POINTS - 1);
@@ -1116,7 +1131,6 @@
         }
       } catch (e) {}
 
-      // Fallback SVG QR nếu CDN bị chặn
       box.innerHTML = `
         <svg viewBox="0 0 80 80" class="w-full h-full">
           <rect width="80" height="80" fill="#ffffff"/>
@@ -1234,7 +1248,7 @@
         case 'POUCH_AIM':
           remoteAimIndicator = {
             active: Boolean(msg.active),
-            normX: Math.max(0.05, Math.min(0.95, msg.normX ?? 0.5)),
+            normX: Math.max(0.04, Math.min(0.96, msg.normX ?? 0.5)),
             tiltDeg: msg.tiltDeg ?? 0,
             lastAt: Date.now()
           };
@@ -1705,7 +1719,6 @@
       ctx.fillStyle = th.bg;
       ctx.fillRect(0, 0, width, height);
 
-      // Tia sáng nước
       ctx.save();
       for (let i = 0; i < 4; i++) {
         const rayX = width * (0.18 + i * 0.21) + Math.sin(time * 0.0006 + i) * 32;
@@ -1726,7 +1739,6 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
-      // Khung viền bể ASCII
       ctx.save();
       ctx.font = '12px "JetBrains Mono", monospace';
       ctx.fillStyle = th.border;
@@ -1743,7 +1755,6 @@
       }
       ctx.restore();
 
-      // Đồng hồ góc trên phải
       const now = new Date();
       const clockStr = `[ ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} ]`;
       ctx.save();
@@ -1753,7 +1764,6 @@
       ctx.fillText(clockStr, width - 54, 26);
       ctx.restore();
 
-      // Mặt nước gợn sóng ASCII
       ctx.font = 'bold 13px "JetBrains Mono", monospace';
       ctx.fillStyle = th.wave;
       ctx.shadowColor = th.wave;
@@ -1765,7 +1775,6 @@
       ctx.fillText(waveRow, width / 2 + shift - 12, 42);
       ctx.shadowBlur = 0;
 
-      // Tia định vị gói cám từ điện thoại trên mặt nước Máy 1
       if (remoteAimIndicator.active && Date.now() - remoteAimIndicator.lastAt < 2500) {
         const aimX = remoteAimIndicator.normX * width;
         ctx.save();
@@ -1785,7 +1794,6 @@
         ctx.restore();
       }
 
-      // Đá, Gỗ lũa, Cây thủy sinh & Địa hình đất nền neo đáy
       renderSceneryLayer(ctx, width, height, {
         terrainArr: terrain,
         soilKind: substrateKind,
@@ -1795,7 +1803,6 @@
         scaleFactor: 1.0
       }, time, { isMini: false });
 
-      // Bong bóng khí
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = '13px "JetBrains Mono", monospace';
@@ -1804,7 +1811,6 @@
         ctx.fillText(b.char, b.x, b.y);
       });
 
-      // Thức ăn rơi
       ctx.font = 'bold 15px "JetBrains Mono", monospace';
       foods.forEach(f => {
         ctx.save();
@@ -1815,7 +1821,6 @@
         ctx.restore();
       });
 
-      // Đàn cá ASCII nhiều dòng
       const frameIdx = Math.floor(time / 230) % 2;
       fishes.forEach(fish => {
         const sp = ASCII_CREATURES.find(s => s.id === fish.speciesId) || ASCII_CREATURES[0];
@@ -1850,7 +1855,6 @@
         ctx.restore();
       });
 
-      // Sóng gõ kính ((( )))
       ctx.font = 'bold 14px "JetBrains Mono", monospace';
       shockwaves.forEach(sw => {
         const gap = Math.round(sw.step * 4.2);
@@ -1863,7 +1867,6 @@
         ctx.restore();
       });
 
-      // Điểm cộng đớp mồi
       ctx.font = 'bold 13px "JetBrains Mono", monospace';
       floatPops.forEach(fp => {
         ctx.fillStyle = `rgba(74, 222, 128, ${fp.alpha})`;
@@ -1886,7 +1889,6 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    // Cho phép click trực tiếp trên màn hình Máy 1 để thả cám hoặc nhấp đúp gõ kính
     let lastDesktopClick = 0;
     canvas.addEventListener('pointerdown', (e) => {
       if (appMode !== 'desktop') return;
@@ -1902,7 +1904,6 @@
       lastDesktopClick = now;
     });
 
-    // Phím tắt H hoặc Esc để ẩn/hiện thẻ QR trên Máy 1
     window.addEventListener('keydown', (e) => {
       if (appMode !== 'desktop') return;
       if (e.key === 'h' || e.key === 'H' || e.key === 'Escape') {
@@ -1912,7 +1913,7 @@
 
     /**
      * ============================================================================
-     * 6. CHẾ ĐỘ MÁY 2: ĐIỆN THOẠI (STATELESS REMOTE + GÓI CÁM NGHIÊNG & LẮC)
+     * 6. CHẾ ĐỘ MÁY 2: ĐIỆN THOẠI (CẢM BIẾN TRỌNG LỰC CHỐNG LẬT TRỤC + KHÓA 2 ĐỈNH)
      * ============================================================================
      */
     let remoteTab = 'feed';
@@ -1930,11 +1931,15 @@
     let joinRetryTimer = null;
     let joinRetryAttempt = 0;
 
-    // Trạng thái Gói Cám Nghiêng & Lắc Cổ Tay (Đã hiệu chuẩn góc cầm tự nhiên)
+    // Trạng thái cảm biến chống lật trục (Gimbal-lock free) & Khóa 2 đỉnh bể
     let pouchRollDeg = 0;
-    let currentBetaDeg = null;
-    let baseBetaDeg = null;
     let forwardTiltDeg = 0;
+    let currentRawYaw = null;
+    let currentRawRoll = 0;
+    let leftBoundAngle = null;
+    let rightBoundAngle = null;
+    let boundMode = 'roll';
+
     let pouchShakeVel = 0;
     let pouchParticles = [];
     let lastShakeBurstAt = 0;
@@ -1944,6 +1949,7 @@
     let pouchAudioCtx = null;
 
     let gravVec = { x: 0, y: 0, z: 0, initialized: false };
+    let basePitchFromGrav = null;
     let shakeSensitivityLevel = 2; // 1: Nhẹ (12.0), 2: Vừa (16.5), 3: Đầm tay (22.0)
     let shakeOnlyMode = false;
 
@@ -1951,6 +1957,59 @@
     const previewCtx = previewCanvas.getContext('2d');
     const pouchCanvas = document.getElementById('pouch-canvas');
     const pouchCtx = pouchCanvas ? pouchCanvas.getContext('2d') : null;
+
+    function angleDiffDeg(a, b) {
+      let d = (a - b) % 360;
+      if (d > 180) d -= 360;
+      if (d < -180) d += 360;
+      return d;
+    }
+
+    window.setTankBoundary = function (side) {
+      const sampleAngle = currentRawYaw !== null ? currentRawYaw : currentRawRoll;
+      boundMode = currentRawYaw !== null ? 'yaw' : 'roll';
+
+      if (side === 'left') {
+        leftBoundAngle = sampleAngle;
+        const btn = document.getElementById('btn-bound-left');
+        if (btn) btn.textContent = `✅ Trái (${Math.round(sampleAngle)}°)`;
+        showToast('📍 Đã chốt mép TRÁI màn hình! Giờ hãy chỉ sang mép PHẢI.');
+      } else if (side === 'right') {
+        rightBoundAngle = sampleAngle;
+        const btn = document.getElementById('btn-bound-right');
+        if (btn) btn.textContent = `✅ Phải (${Math.round(sampleAngle)}°)`;
+        showToast('📍 Đã chốt mép PHẢI màn hình! Gói cám đã khóa trong bể.');
+      }
+
+      const statusEl = document.getElementById('bound-status-text');
+      if (statusEl) {
+        if (leftBoundAngle !== null && rightBoundAngle !== null) {
+          const span = Math.abs(Math.round(angleDiffDeg(rightBoundAngle, leftBoundAngle)));
+          statusEl.textContent = `Đã khóa 2 biên (${span}°)`;
+          statusEl.className = 'text-emerald-400 font-ascii font-bold';
+        } else {
+          statusEl.textContent = 'Chờ chốt đỉnh còn lại...';
+        }
+      }
+      emitPouchAimIfNeeded();
+    };
+
+    window.resetTankBoundary = function () {
+      leftBoundAngle = null;
+      rightBoundAngle = null;
+      boundMode = 'roll';
+      const bL = document.getElementById('btn-bound-left');
+      const bR = document.getElementById('btn-bound-right');
+      const st = document.getElementById('bound-status-text');
+      if (bL) bL.textContent = '📍 Chốt đỉnh Trái';
+      if (bR) bR.textContent = '📍 Chốt đỉnh Phải';
+      if (st) {
+        st.textContent = 'Mặc định (±35°)';
+        st.className = 'text-slate-400 font-ascii';
+      }
+      showToast('↺ Đã đặt lại giới hạn mặc định');
+      emitPouchAimIfNeeded();
+    };
 
     function getShakeThreshold() {
       if (shakeSensitivityLevel === 1) return 12.0;
@@ -1977,15 +2036,9 @@
     };
 
     window.calibrateNeutralPose = function () {
-      if (currentBetaDeg !== null) {
-        baseBetaDeg = currentBetaDeg;
-        forwardTiltDeg = 0;
-        showToast(`🎯 Đã đặt mốc góc cầm chuẩn (${Math.round(baseBetaDeg)}°)`);
-      } else {
-        baseBetaDeg = null;
-        forwardTiltDeg = 0;
-        showToast('🎯 Đã đặt lại mốc góc cầm');
-      }
+      basePitchFromGrav = null;
+      forwardTiltDeg = 0;
+      showToast('🎯 Đã đặt lại góc cầm chuẩn! Hãy thử dốc đầu điện thoại xuống.');
       emitPouchAimIfNeeded();
     };
 
@@ -2011,8 +2064,22 @@
     }
 
     function getAimNormXFromTilt() {
+      if (leftBoundAngle !== null && rightBoundAngle !== null) {
+        const activeAngle = boundMode === 'yaw' && currentRawYaw !== null
+          ? currentRawYaw
+          : currentRawRoll;
+
+        const totalSpan = angleDiffDeg(rightBoundAngle, leftBoundAngle);
+        if (Math.abs(totalSpan) > 2) {
+          const currentOffset = angleDiffDeg(activeAngle, leftBoundAngle);
+          let t = currentOffset / totalSpan;
+          t = Math.max(0, Math.min(1, t));
+          return 0.04 + t * 0.92;
+        }
+      }
+
       const clamped = Math.max(-35, Math.min(35, pouchRollDeg));
-      return 0.5 + (clamped / 35) * 0.42;
+      return 0.5 + (clamped / 35) * 0.46;
     }
 
     function emitPouchAimIfNeeded() {
@@ -2124,48 +2191,43 @@
         }
       } catch (e) {}
 
-      baseBetaDeg = null;
+      basePitchFromGrav = null;
       gravVec.initialized = false;
+      forwardTiltDeg = 0;
 
       if (!sensorListening) {
         sensorListening = true;
 
         window.addEventListener('deviceorientation', (e) => {
-          if (e.gamma === null && e.beta === null) return;
-
-          if (e.gamma !== null) {
-            const clampedGamma = Math.max(-35, Math.min(35, e.gamma));
-            pouchRollDeg += (clampedGamma - pouchRollDeg) * 0.22;
-            const slider = document.getElementById('sim-tilt-slider');
-            if (slider) slider.value = Math.round(pouchRollDeg);
+          if (e.alpha !== null) {
+            currentRawYaw = e.alpha;
           }
 
-          if (e.beta !== null) {
-            currentBetaDeg = e.beta;
-            if (baseBetaDeg === null) {
-              baseBetaDeg = currentBetaDeg;
+          if (e.gamma !== null) {
+            if (Math.abs(forwardTiltDeg) < 75) {
+              currentRawRoll = e.gamma;
+              const clampedGamma = Math.max(-35, Math.min(35, e.gamma));
+              pouchRollDeg += (clampedGamma - pouchRollDeg) * 0.22;
             }
-            const rawForward = baseBetaDeg - currentBetaDeg;
-            forwardTiltDeg += (rawForward - forwardTiltDeg) * 0.25;
+          }
+
+          const slider = document.getElementById('sim-tilt-slider');
+          if (slider) {
+            const normX = getAimNormXFromTilt();
+            slider.value = Math.round(((normX - 0.5) / 0.46) * 35);
           }
 
           emitPouchAimIfNeeded();
-
-          if (remoteTab === 'feed' && forwardTiltDeg >= 15 && forwardTiltDeg <= 60) {
-            triggerTiltTrickleDispense();
-          }
         });
 
         window.addEventListener('devicemotion', (e) => {
           let linearMag = 0;
 
-          if (e.acceleration && e.acceleration.x !== null) {
-            linearMag = Math.hypot(e.acceleration.x || 0, e.acceleration.y || 0, e.acceleration.z || 0);
-          } else if (e.accelerationIncludingGravity) {
+          if (e.accelerationIncludingGravity && e.accelerationIncludingGravity.y !== null) {
             const ax = e.accelerationIncludingGravity.x || 0;
             const ay = e.accelerationIncludingGravity.y || 0;
             const az = e.accelerationIncludingGravity.z || 0;
-            const alpha = 0.82;
+            const alpha = 0.8;
 
             if (!gravVec.initialized) {
               gravVec = { x: ax, y: ay, z: az, initialized: true };
@@ -2180,6 +2242,24 @@
             const ly = ay - gravVec.y;
             const lz = az - gravVec.z;
             linearMag = Math.hypot(lx, ly, lz);
+
+            const currentPitch = Math.atan2(-gravVec.z, gravVec.y) * (180 / Math.PI);
+
+            if (basePitchFromGrav === null) {
+              basePitchFromGrav = currentPitch;
+            }
+
+            let deltaTilt = currentPitch - basePitchFromGrav;
+            if (deltaTilt < -180) deltaTilt += 360;
+            if (deltaTilt > 180) deltaTilt -= 360;
+
+            forwardTiltDeg += (deltaTilt - forwardTiltDeg) * 0.25;
+
+            if (remoteTab === 'feed' && forwardTiltDeg >= 14) {
+              triggerTiltTrickleDispense();
+            }
+          } else if (e.acceleration && e.acceleration.x !== null) {
+            linearMag = Math.hypot(e.acceleration.x || 0, e.acceleration.y || 0, e.acceleration.z || 0);
           }
 
           const threshold = getShakeThreshold();
@@ -2199,7 +2279,7 @@
       if (calBtn) {
         calBtn.classList.remove('hidden');
       }
-      showToast('📱 Đã lấy góc cầm hiện tại làm chuẩn! Hơi cúi hoặc lắc nhẹ để rắc cám.');
+      showToast('📱 Sẵn sàng! Dốc đầu điện thoại xuống hoặc lắc để rắc cám.');
     };
 
     function resizePouchCanvas() {
@@ -2236,7 +2316,7 @@
       pouchCtx.stroke();
       pouchCtx.restore();
 
-      const isPouring = !shakeOnlyMode && forwardTiltDeg >= 15;
+      const isPouring = !shakeOnlyMode && forwardTiltDeg >= 14;
       const labelMap = { pellet: 'CÁM CÁ', worm: 'TRÙN CHỈ', wafer: 'VIÊN TẢO' };
       const pouchArt = [
         isPouring ? ' \\  .----.  / ' : ' .------------. ',
@@ -2816,7 +2896,6 @@
       return '';
     }
 
-    // Khởi động ngay khi tải trang
     window.addEventListener('DOMContentLoaded', () => {
       resizeDesktopCanvas();
       initAquariumWorld();
