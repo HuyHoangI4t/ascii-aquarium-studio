@@ -1,203 +1,2782 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="vi">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>ASCII Aquarium Studio</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>ASCII Aquarium Desktop & Remote Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+
   <style>
-    :root { color-scheme: dark; --accent:#67e8f9; --bg:#020813; }
-    * { box-sizing:border-box; }
-    body { margin:0; min-height:100vh; overflow:hidden; background:var(--bg); color:#e6edf7; font:600 16px/1.4 system-ui,sans-serif; }
-    canvas { position:fixed; inset:0; width:100%; height:100%; }
-    .panel { position:fixed; z:3; left:50%; top:50%; transform:translate(-50%,-50%); width:min(420px,calc(100vw - 32px)); border:1px solid #334155; border-radius:24px; background:rgba(8,15,35,.92); box-shadow:0 24px 80px #000; padding:24px; text-align:center; backdrop-filter:blur(16px); }
-    .panel h1 { margin:8px 0 6px; font-size:24px; }
-    .panel p { margin:0 0 18px; color:#94a3b8; }
-    .choices { display:grid; gap:10px; }
-    button, input { font:inherit; }
-    button { border:1px solid #475569; border-radius:14px; background:#0f172a; color:#e6edf7; padding:13px 14px; cursor:pointer; }
-    button.primary { border-color:#22d3ee; background:#083344; color:#cffafe; }
-    button:active { transform:scale(.98); }
-    .hidden { display:none !important; }
-    #controls { position:fixed; z:3; right:14px; bottom:14px; display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; max-width:min(520px,calc(100vw - 28px)); }
-    #controls button { padding:9px 12px; background:rgba(8,15,35,.88); backdrop-filter:blur(12px); }
-    #status { position:fixed; z:3; left:14px; top:14px; border:1px solid #334155; border-radius:999px; background:rgba(8,15,35,.82); padding:8px 12px; color:#67e8f9; font-size:13px; }
-    #pin { position:fixed; z:3; left:14px; top:54px; border:1px solid #334155; border-radius:14px; background:rgba(8,15,35,.82); padding:10px 12px; }
-    #pin strong { color:#67e8f9; font:800 24px/1 ui-monospace,monospace; letter-spacing:.18em; }
-    #remote .panel { position:relative; inset:auto; transform:none; width:100%; min-height:100vh; border:0; border-radius:0; display:flex; flex-direction:column; justify-content:center; }
-    #remote input { width:100%; border:1px solid #0891b2; border-radius:14px; background:#020617; color:#67e8f9; padding:14px; text-align:center; font:800 24px ui-monospace,monospace; letter-spacing:.35em; text-transform:uppercase; }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #020813;
+      color: #f8fafc;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Đảm bảo mọi nút bấm và thanh trượt phản hồi ngay lập tức trên mobile, không bị trễ 300ms */
+    button, input, select {
+      touch-action: manipulation;
+      cursor: pointer;
+    }
+
+    input[type="text"], input[type="url"] {
+      cursor: text;
+      user-select: text;
+    }
+
+    /* Tuyệt đối không để các lớp ẩn chặn thao tác bấm nút bên dưới */
+    .hidden,
+    #setup-modal.hidden,
+    #auto-join-overlay.hidden,
+    #modal-backdrop.hidden {
+      display: none !important;
+      pointer-events: none !important;
+    }
+
+    .font-ascii {
+      font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+    }
+
+    /* Lớp trang trí ánh sáng & vân kính CRT tuyệt đối không nhận sự kiện chuột/chạm */
+    #crt-overlay, #god-rays {
+      pointer-events: none !important;
+    }
+
+    .crt-scanlines {
+      background:
+        radial-gradient(circle at center, transparent 62%, rgba(0, 0, 0, 0.56) 100%),
+        linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.2) 50%);
+      background-size: 100% 100%, 100% 3px;
+    }
+
+    .thin-scroll::-webkit-scrollbar {
+      height: 4px;
+      width: 4px;
+    }
+    .thin-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.45);
+      border-radius: 999px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+    }
   </style>
 </head>
-<body>
-  <canvas id="tank" aria-label="ASCII aquarium"></canvas>
-  <div id="status">>_ ASCII AQUARIUM</div>
-  <div id="pin" class="hidden">PIN <strong id="pinValue">----</strong></div>
+<body class="relative w-full h-full overflow-hidden bg-[#020813]">
 
-  <div id="landing" class="panel">
-    <div style="font-size:44px">🐟</div>
-    <h1>ASCII Aquarium Studio</h1>
-    <p>Bể cá ASCII tương tác trên máy tính và điện thoại.</p>
-    <div class="choices">
-      <button id="desktop" class="primary">🖥️ Màn hình máy tính</button>
-      <button id="remote">📱 Điện thoại điều khiển</button>
+  <!-- ===================================================================== -->
+  <!-- 1. CANVAS BỂ CÁ THUẦN ASCII/UNICODE TOÀN MÀN HÌNH MÁY TÍNH             -->
+  <!-- ===================================================================== -->
+  <canvas id="aquarium-canvas" class="fixed inset-0 w-full h-full block z-0 cursor-crosshair"></canvas>
+  <div id="god-rays" class="fixed inset-0 z-10 opacity-70"></div>
+  <div id="crt-overlay" class="crt-scanlines fixed inset-0 z-10 opacity-75 transition-opacity duration-300"></div>
+
+  <!-- ===================================================================== -->
+  <!-- 2. HỘP THOẠI CHỌN VAI TRÒ (NỔI TRÊN NỀN BỂ CÁ ĐANG BƠI SẴN)           -->
+  <!-- ===================================================================== -->
+  <div id="setup-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md">
+    <div id="modal-backdrop" class="w-full max-w-md rounded-3xl bg-slate-900/95 border border-white/15 p-6 shadow-[0_24px_64px_rgba(0,0,0,0.85)] text-center space-y-5 relative z-10">
+      <div class="space-y-1.5">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 font-ascii text-xs font-bold">
+          <span>><(((º></span>
+          <span>ASCII AQUARIUM STUDIO</span>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight pt-1">
+          Chọn Vai Trò Thiết Bị
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+          Hiển thị bể cá thuần ASCII trên màn hình máy tính và dùng điện thoại quét QR để nghiêng gói cám rắc mồi, nặn địa hình, bố trí bể từ xa.
+        </p>
+      </div>
+
+      <div class="space-y-3 pt-1">
+        <!-- Máy 1: Màn hình Máy tính -->
+        <button type="button" id="btn-select-desktop" class="w-full p-4 rounded-2xl bg-gradient-to-r from-cyan-500/20 to-sky-500/15 hover:from-cyan-500/30 hover:to-sky-500/25 active:scale-[0.99] border border-cyan-400/45 text-left transition flex items-center gap-4 group shadow-lg">
+          <div class="w-12 h-12 rounded-2xl bg-cyan-400/20 border border-cyan-300/30 flex items-center justify-center text-2xl shrink-0 group-hover:scale-105 transition">
+            🖥️
+          </div>
+          <div class="min-w-0">
+            <div class="text-sm sm:text-base font-bold text-white">Máy 1: Màn Hình Máy Tính (Bể Cá)</div>
+            <div class="text-xs text-cyan-200/80 mt-0.5">Hiển thị toàn màn hình bể cá ASCII kèm mã QR & PIN 4 ký tự.</div>
+          </div>
+        </button>
+
+        <!-- Máy 2: Điện thoại điều khiển -->
+        <button type="button" id="btn-select-remote" class="w-full p-4 rounded-2xl bg-gradient-to-r from-amber-500/20 to-orange-500/15 hover:from-amber-500/30 hover:to-orange-500/25 active:scale-[0.99] border border-amber-400/45 text-left transition flex items-center gap-4 group shadow-lg">
+          <div class="w-12 h-12 rounded-2xl bg-amber-400/20 border border-amber-300/30 flex items-center justify-center text-2xl shrink-0 group-hover:scale-105 transition">
+            📱
+          </div>
+          <div class="min-w-0">
+            <div class="text-sm sm:text-base font-bold text-white">Máy 2: Điện Thoại (Edit & Gói Cám)</div>
+            <div class="text-xs text-amber-200/80 mt-0.5">Nghiêng & lắc rắc cám, gõ kính, thêm cá, nặn đất & xếp đá cây.</div>
+          </div>
+        </button>
+      </div>
+
+      <div class="pt-1 border-t border-white/10">
+        <button type="button" id="btn-select-zen" class="text-xs text-slate-400 hover:text-cyan-300 transition py-1.5 px-3">
+          Chỉ ngắm bể trên máy tính này (Ẩn thẻ QR) →
+        </button>
+      </div>
     </div>
   </div>
 
-  <div id="remote" class="hidden">
-    <div class="panel">
-      <div style="font-size:44px">📱</div>
-      <h1>Kết nối với bể cá</h1>
-      <p>Nhập mã PIN hiển thị trên máy tính.</p>
-      <input id="pinInput" maxlength="4" placeholder="A7K9" autocomplete="off">
-      <div style="height:10px"></div>
-      <button id="join" class="primary">Kết nối</button>
-      <p id="remoteStatus" style="margin-top:12px"></p>
-      <button id="back" style="margin-top:8px">Quay lại</button>
+  <!-- ===================================================================== -->
+  <!-- 3. THẺ KẾT NỐI QR/PIN GÓC TRÊN TRÁI TRÊN MÁY 1 (MÀN HÌNH MÁY TÍNH)    -->
+  <!-- ===================================================================== -->
+  <div id="desktop-hud-layer" class="hidden">
+    <div id="host-qr-card" class="fixed top-4 left-4 z-30 w-[300px] rounded-2xl bg-slate-950/90 border border-white/15 backdrop-blur-2xl shadow-[0_16px_44px_rgba(0,0,0,0.85)] p-3.5 space-y-2.5">
+      <!-- Trạng thái kết nối -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span id="host-peer-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+          <span id="host-peer-status" class="text-[11px] font-semibold text-slate-200 truncate">Đang tạo phòng P2P...</span>
+        </div>
+        <button type="button" id="btn-hide-card" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-cyan-500/25 text-[10px] font-bold text-cyan-200 transition shrink-0" title="Ẩn toàn bộ giao diện (Phím H hoặc Esc)">
+          👁️ Ẩn thẻ
+        </button>
+      </div>
+
+      <!-- Hộp QR nền trắng tương phản cao & PIN 4 ký tự -->
+      <div class="flex items-center gap-3 bg-slate-900/95 p-2.5 rounded-xl border border-white/10">
+        <div id="host-qr-box" class="w-[96px] h-[96px] bg-white p-2 rounded-xl shrink-0 flex items-center justify-center overflow-hidden shadow-inner"></div>
+        <div class="min-w-0 flex-1">
+          <div class="text-[10px] text-slate-400 uppercase tracking-wider">Mã PIN Phòng</div>
+          <div id="host-pin-text" class="font-ascii text-2xl font-extrabold text-cyan-300 tracking-widest mt-0.5">----</div>
+          <div class="text-[10px] text-slate-300 mt-1 leading-tight">Quét QR bằng Camera iPhone/Android hoặc nhập PIN trên Máy 2</div>
+        </div>
+      </div>
+
+      <!-- Các nút tiện ích nhanh trên Máy 1 -->
+      <div class="grid grid-cols-3 gap-1.5">
+        <button type="button" id="btn-wakelock" class="py-1.5 px-1.5 rounded-xl bg-white/8 hover:bg-white/15 active:scale-95 border border-white/10 text-amber-200 text-[10px] font-semibold transition">
+          ☀️ Giữ sáng
+        </button>
+        <button type="button" id="btn-copy-link" class="py-1.5 px-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 active:scale-95 border border-cyan-400/35 text-cyan-200 text-[10px] font-semibold transition">
+          📋 Copy Link
+        </button>
+        <button type="button" id="btn-host-switch-role" class="py-1.5 px-1.5 rounded-xl bg-white/8 hover:bg-white/15 active:scale-95 border border-white/10 text-slate-300 text-[10px] font-semibold transition">
+          🔄 Đổi vai trò
+        </button>
+      </div>
+    </div>
+
+    <!-- Nút nhỏ góc trên trái để hiện lại thẻ QR/PIN khi đang ẩn giao diện -->
+    <button type="button" id="show-qr-trigger" class="hidden fixed top-4 left-4 z-30 px-3 py-1.5 rounded-full bg-slate-950/65 hover:bg-slate-900/95 border border-white/15 hover:border-cyan-400/45 text-xs font-ascii text-cyan-300/80 hover:text-cyan-200 backdrop-blur-md transition" title="Hiện lại thẻ kết nối (Phím H)">
+      📡 <span id="mini-pin-badge">----</span> (H)
+    </button>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 4. CHẾ ĐỘ MÁY 2: ĐIỆN THOẠI ĐIỀU KHIỂN & EDIT BỂ TỪ XA                -->
+  <!-- ===================================================================== -->
+  <div id="remote-view" class="hidden fixed inset-0 z-40 bg-[#020813] flex flex-col overflow-y-auto thin-scroll">
+    
+    <!-- Màn hình kết nối (Tự động nối khi mở từ ?join=PIN hoặc nhập tay) -->
+    <div id="remote-connect-screen" class="flex-1 flex items-center justify-center p-4">
+      <div class="w-full max-w-sm rounded-3xl bg-slate-900/95 border border-white/15 p-6 shadow-2xl space-y-5 text-center">
+        
+        <!-- Tự động kết nối khi quét QR từ Camera iPhone/Android -->
+        <div id="auto-join-overlay" class="hidden space-y-4 py-2">
+          <div class="mx-auto w-12 h-12 rounded-full border-4 border-cyan-400/20 border-t-cyan-400 animate-spin"></div>
+          <div class="space-y-1">
+            <h2 id="remote-auto-title" class="text-lg font-bold text-white">Đang kết nối tới màn hình máy tính...</h2>
+            <p id="remote-auto-sub" class="text-xs text-slate-400">Đang đồng bộ phòng P2P</p>
+          </div>
+          <div class="flex items-center justify-center gap-2 pt-2">
+            <button type="button" id="btn-retry-auto" class="px-4 py-2.5 rounded-2xl bg-cyan-400 hover:bg-cyan-300 active:scale-95 text-slate-950 text-xs font-bold shadow-lg transition">
+              ↻ Thử lại ngay
+            </button>
+            <button type="button" id="btn-show-manual" class="px-3.5 py-2.5 rounded-2xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-slate-200 transition">
+              Nhập PIN khác
+            </button>
+          </div>
+        </div>
+
+        <!-- Form nhập PIN 4 ký tự thủ công -->
+        <div id="remote-manual-box" class="space-y-5">
+          <div class="space-y-1">
+            <div class="text-2xl">📱</div>
+            <h2 class="text-lg font-bold text-white">Kết Nối Với Máy Tính</h2>
+            <p class="text-xs text-slate-400">Nhập mã PIN 4 ký tự hiển thị trên góc trái màn hình máy tính.</p>
+          </div>
+
+          <div class="space-y-3">
+            <input id="remote-pin-input" type="text" maxlength="4" placeholder="VD: A7K9" class="w-full py-3 px-4 rounded-2xl bg-slate-950 border border-cyan-400/45 text-center font-ascii text-2xl font-extrabold uppercase tracking-[0.35em] text-cyan-300 placeholder-slate-600 focus:outline-none focus:border-cyan-300" />
+            <button type="button" id="btn-join-room" class="w-full py-3 rounded-2xl bg-cyan-400 hover:bg-cyan-300 active:scale-[0.99] text-slate-950 font-bold text-sm shadow-lg transition">
+              Kết nối ngay
+            </button>
+            <p id="remote-manual-status" class="text-xs text-amber-300 min-h-[18px]"></p>
+          </div>
+
+          <button type="button" id="btn-back-role" class="text-xs text-slate-400 hover:text-white transition py-1 px-3">
+            ← Quay lại chọn vai trò
+          </button>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Giao diện Studio Điều Khiển Từ Xa sau khi kết nối thành công -->
+    <div id="remote-studio-ui" class="hidden flex-1 flex flex-col max-w-xl w-full mx-auto p-3 sm:p-4 gap-3 pb-8">
+      
+      <!-- Thanh trạng thái đầu trang điện thoại -->
+      <div class="flex items-center justify-between px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-white/12">
+        <div class="flex items-center gap-2">
+          <span id="remote-status-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="text-xs font-bold text-white">Máy tính</span>
+          <span id="remote-room-tag" class="font-ascii text-xs px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-300 border border-cyan-400/25">----</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-xs text-slate-300">🐟 <strong id="remote-fish-total" class="text-white">0</strong></span>
+          <button type="button" id="btn-studio-reconnect" class="px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-slate-200 transition">
+            ↻ Nối lại
+          </button>
+        </div>
+      </div>
+
+      <!-- KHUNG MINI-PREVIEW ĐỒNG BỘ TỶ LỆ ĐỊA HÌNH, ĐÁ, CÂY & CÁ VỚI MÁY TÍNH -->
+      <div class="relative w-full aspect-[16/9] max-h-[235px] rounded-2xl bg-slate-950 border border-cyan-400/35 overflow-hidden shadow-inner">
+        <canvas id="preview-canvas" class="block w-full h-full touch-none cursor-crosshair"></canvas>
+        <div id="preview-hint-pill" class="pointer-events-none absolute top-2 left-2.5 px-2.5 py-1 rounded-full bg-slate-950/80 border border-white/10 text-[10px] font-medium text-cyan-200 backdrop-blur-md">
+          🥡 Nghiêng gói cám bên dưới hoặc chạm để thả mồi
+        </div>
+      </div>
+
+      <!-- 5 TAB ĐIỀU KHIỂN DÀNH CHO ĐIỆN THOẠI -->
+      <div class="grid grid-cols-5 gap-1 p-1 rounded-2xl bg-slate-900/90 border border-white/12">
+        <button type="button" data-rtab="feed" id="rtab-feed" class="py-2 px-1 rounded-xl bg-cyan-400/20 border border-cyan-400/45 text-cyan-200 text-[11px] sm:text-xs font-bold transition">
+          🥡 Rắc cám
+        </button>
+        <button type="button" data-rtab="fish" id="rtab-fish" class="py-2 px-1 rounded-xl hover:bg-white/5 border border-transparent text-slate-300 text-[11px] sm:text-xs font-semibold transition">
+          🐟 Đàn cá
+        </button>
+        <button type="button" data-rtab="soil" id="rtab-soil" class="py-2 px-1 rounded-xl hover:bg-white/5 border border-transparent text-slate-300 text-[11px] sm:text-xs font-semibold transition">
+          ⛰️ Đất nền
+        </button>
+        <button type="button" data-rtab="decor" id="rtab-decor" class="py-2 px-1 rounded-xl hover:bg-white/5 border border-transparent text-slate-300 text-[11px] sm:text-xs font-semibold transition">
+          🪨 Đá & Cây
+        </button>
+        <button type="button" data-rtab="theme" id="rtab-theme" class="py-2 px-1 rounded-xl hover:bg-white/5 border border-transparent text-slate-300 text-[11px] sm:text-xs font-semibold transition">
+          🎨 Giao diện
+        </button>
+      </div>
+
+      <!-- NỘI DUNG TỪNG TAB -->
+      <div class="flex-1 rounded-2xl bg-slate-900/85 border border-white/12 p-3.5 space-y-3">
+
+        <!-- TAB 1: GÓI CÁM NGHIÊNG & LẮC (TILT-AND-SHAKE FOOD PACKET) -->
+        <div id="rpanel-feed" class="space-y-3">
+          <div class="relative rounded-2xl bg-slate-950/90 border border-amber-400/35 p-3 overflow-hidden">
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <span class="text-[11px] font-bold text-amber-300 flex items-center gap-1">
+                <span>🥡</span> Gói Cám Nghiêng & Lắc Cổ Tay
+              </span>
+              <button type="button" id="btn-sensor-perm" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 active:scale-95 border border-amber-400/50 text-amber-200 text-[10px] font-bold transition">
+                📲 Bật cảm biến nghiêng (iPhone/Android)
+              </button>
+            </div>
+
+            <!-- Canvas vẽ Gói Cám ASCII xoay theo góc nghiêng + hạt cám đổ ra -->
+            <div class="relative w-full h-28 rounded-xl bg-slate-900/75 border border-white/5 overflow-hidden">
+              <canvas id="pouch-canvas" class="block w-full h-full"></canvas>
+              <div id="pouch-status-badge" class="pointer-events-none absolute bottom-1.5 right-2 text-[10px] font-ascii text-slate-400">
+                Góc: 0° | Vị trí: 50%
+              </div>
+            </div>
+
+            <!-- Thanh kéo giả lập góc nghiêng & Nút lắc cổ tay -->
+            <div class="flex items-center gap-2 mt-2.5 pt-2 border-t border-white/10">
+              <span class="text-[10px] text-slate-400 shrink-0">Trái ↔ Phải:</span>
+              <input id="sim-tilt-slider" type="range" min="-65" max="65" value="0" class="flex-1 accent-amber-400" />
+              <button type="button" id="btn-shake-pouch" class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 text-[11px] font-extrabold shadow shrink-0 transition">
+                👋 Lắc rắc cám
+              </button>
+            </div>
+          </div>
+
+          <!-- Chọn loại thức ăn -->
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-food="pellet" id="rfood-pellet" class="p-2 rounded-xl border text-left transition bg-amber-500/20 border-amber-400/60 text-amber-100">
+              <div class="text-xs font-bold font-ascii">·• Cám viên</div>
+              <div class="text-[10px] opacity-80 mt-0.5">Chìm chậm tầng giữa</div>
+            </button>
+            <button type="button" data-food="worm" id="rfood-worm" class="p-2 rounded-xl border text-left transition bg-white/[0.04] border-white/10 text-slate-300">
+              <div class="text-xs font-bold font-ascii">~≈ Trùn chỉ</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">Uốn lượn kích thích</div>
+            </button>
+            <button type="button" data-food="wafer" id="rfood-wafer" class="p-2 rounded-xl border text-left transition bg-white/[0.04] border-white/10 text-slate-300">
+              <div class="text-xs font-bold font-ascii">● Viên tảo</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">Chìm đáy cho Cua</div>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="btn-glass-knock" class="py-2.5 px-3 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 active:scale-95 border border-cyan-400/40 text-cyan-200 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+              <span>🔔</span> Gõ kính ((( )))
+            </button>
+            <button type="button" id="btn-bubble-burst" class="py-2.5 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] active:scale-95 border border-white/12 text-sky-300 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+              <span>🫧</span> Sủi oxy
+            </button>
+          </div>
+        </div>
+
+        <!-- TAB 2: ĐÀN CÁ (10 LOÀI SINH VẬT ASCII) -->
+        <div id="rpanel-fish" class="hidden space-y-3">
+          <div id="remote-species-row" class="flex items-stretch gap-2 overflow-x-auto thin-scroll pb-1"></div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="remote-fish-name" type="text" maxlength="16" placeholder="Đặt tên cá..." class="w-28 sm:w-36 px-2.5 py-1.5 rounded-xl bg-slate-950 border border-white/15 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400" />
+            
+            <div class="flex items-center rounded-xl bg-slate-950 border border-white/15 p-0.5 text-[11px]">
+              <button type="button" data-scale="0.85" id="rscale-0.85" class="px-2 py-1 rounded-lg text-slate-400">Nhỏ</button>
+              <button type="button" data-scale="1" id="rscale-1" class="px-2 py-1 rounded-lg bg-cyan-500/25 text-cyan-200 font-bold">Vừa</button>
+              <button type="button" data-scale="1.25" id="rscale-1.25" class="px-2 py-1 rounded-lg text-slate-400">Lớn</button>
+            </div>
+
+            <div id="remote-color-row" class="flex items-center gap-1.5"></div>
+
+            <button type="button" id="btn-spawn-fish" class="ml-auto px-3.5 py-1.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 active:scale-95 text-slate-950 text-xs font-bold transition">
+              + Thả vào bể
+            </button>
+          </div>
+
+          <div class="pt-2 border-t border-white/10 space-y-1.5">
+            <div class="text-[11px] font-bold text-slate-300">Sinh vật đang bơi trên máy tính:</div>
+            <div id="remote-active-fishes" class="max-h-36 overflow-y-auto thin-scroll space-y-1.5 pr-1"></div>
+          </div>
+        </div>
+
+        <!-- TAB 3: ĐẤT NỀN & CỌ NẶN ĐỊA HÌNH -->
+        <div id="rpanel-soil" class="hidden space-y-3">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <button type="button" data-soil="adasoil" id="rsoil-adasoil" class="p-2 rounded-xl border text-left transition bg-amber-500/20 border-amber-400/60 text-amber-100">
+              <div class="text-xs font-bold">Phân ADA</div>
+              <div class="font-ascii text-[10px] opacity-80">▓▒░ Nền đen</div>
+            </button>
+            <button type="button" data-soil="goldensand" id="rsoil-goldensand" class="p-2 rounded-xl border text-left transition bg-white/[0.04] border-white/10 text-slate-300">
+              <div class="text-xs font-bold">Cát vàng</div>
+              <div class="font-ascii text-[10px] text-amber-400">.:·. Cát suối</div>
+            </button>
+            <button type="button" data-soil="pebbles" id="rsoil-pebbles" class="p-2 rounded-xl border text-left transition bg-white/[0.04] border-white/10 text-slate-300">
+              <div class="text-xs font-bold">Sỏi suối</div>
+              <div class="font-ascii text-[10px] text-slate-400">oO0o Đa sắc</div>
+            </button>
+            <button type="button" data-soil="coralsand" id="rsoil-coralsand" class="p-2 rounded-xl border text-left transition bg-white/[0.04] border-white/10 text-slate-300">
+              <div class="text-xs font-bold">Cát san hô</div>
+              <div class="font-ascii text-[10px] text-sky-300">∴∵· Trắng sáng</div>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2.5 bg-slate-950/80 border border-white/10 rounded-xl px-3 py-2">
+            <span class="text-xs text-slate-300 whitespace-nowrap">Cỡ cọ nặn đất:</span>
+            <input id="soil-brush-slider" type="range" min="0.04" max="0.18" step="0.01" value="0.09" class="flex-1 accent-amber-400" />
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="text-[11px] font-semibold text-slate-300">Mẫu địa hình nhanh (hoặc vuốt trên khung preview để tự nặn):</div>
+            <div class="grid grid-cols-4 gap-1.5 text-xs">
+              <button type="button" data-preset="hills" class="py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] border border-white/10 text-amber-200 font-medium">Đồi đôi</button>
+              <button type="button" data-preset="valley" class="py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] border border-white/10 text-slate-200 font-medium">Thung lũng</button>
+              <button type="button" data-preset="slope" class="py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] border border-white/10 text-slate-200 font-medium">Dốc nghiêng</button>
+              <button type="button" data-preset="flat" class="py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] border border-white/10 text-slate-200 font-medium">Bằng phẳng</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: ĐÁ & CÂY THỦY SINH -->
+        <div id="rpanel-decor" class="hidden space-y-3">
+          <div class="space-y-1.5">
+            <div class="text-[11px] font-bold text-slate-300">Thêm Đá & Gỗ Lũa:</div>
+            <div class="grid grid-cols-4 gap-1.5">
+              <button type="button" data-add-kind="rock" data-add-type="seiryu" class="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-center">
+                <div class="font-ascii text-[11px] font-bold text-slate-200">_/\/\_</div>
+                <div class="text-[10px] text-slate-400 mt-0.5">Tai Mèo</div>
+              </button>
+              <button type="button" data-add-kind="rock" data-add-type="boulder" class="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-center">
+                <div class="font-ascii text-[11px] font-bold text-stone-300">(≈≈≈)</div>
+                <div class="text-[10px] text-slate-400 mt-0.5">Đá Cuội</div>
+              </button>
+              <button type="button" data-add-kind="rock" data-add-type="driftwood" class="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.12] border border-amber-500/25 text-center">
+                <div class="font-ascii text-[11px] font-bold text-amber-300">\_Y_/</div>
+                <div class="text-[10px] text-slate-400 mt-0.5">Gỗ Lũa</div>
+              </button>
+              <button type="button" data-add-kind="rock" data-add-type="cave" class="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.12] border border-cyan-500/25 text-center">
+                <div class="font-ascii text-[11px] font-bold text-cyan-200">/|___|\</div>
+                <div class="text-[10px] text-slate-400 mt-0.5">Hang Đá</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="text-[11px] font-bold text-slate-300">Thêm 5 Loài Cây Thủy Sinh:</div>
+            <div class="grid grid-cols-5 gap-1.5">
+              <button type="button" data-add-kind="plant" data-add-type="hornwort" class="p-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-400/30 text-center">
+                <div class="font-ascii text-[11px] font-bold text-emerald-300">(\|/)</div>
+                <div class="text-[10px] text-slate-200 mt-0.5">Rong</div>
+              </button>
+              <button type="button" data-add-kind="plant" data-add-type="sagittaria" class="p-2 rounded-xl bg-lime-500/10 hover:bg-lime-500/20 border border-lime-400/30 text-center">
+                <div class="font-ascii text-[11px] font-bold text-lime-300">\|/_\|/</div>
+                <div class="text-[10px] text-slate-200 mt-0.5">Cỏ Thìa</div>
+              </button>
+              <button type="button" data-add-kind="plant" data-add-type="anubias" class="p-2 rounded-xl bg-teal-500/10 hover:bg-teal-500/20 border border-teal-400/30 text-center">
+                <div class="font-ascii text-[11px] font-bold text-teal-300">(@@)</div>
+                <div class="text-[10px] text-slate-200 mt-0.5">Ráy</div>
+              </button>
+              <button type="button" data-add-kind="plant" data-add-type="lotus" class="p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/30 text-center">
+                <div class="font-ascii text-[11px] font-bold text-rose-300">&lt;@&gt;</div>
+                <div class="text-[10px] text-slate-200 mt-0.5">Súng Đỏ</div>
+              </button>
+              <button type="button" data-add-kind="plant" data-add-type="frogbit" class="p-2 rounded-xl bg-green-500/10 hover:bg-green-500/20 border border-green-400/30 text-center">
+                <div class="font-ascii text-[11px] font-bold text-green-300">oOo</div>
+                <div class="text-[10px] text-slate-200 mt-0.5">Bèo Nhật</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="p-2.5 rounded-xl bg-slate-950/90 border border-cyan-400/35 flex items-center justify-between gap-2">
+            <span id="remote-selected-decor-label" class="text-xs text-cyan-200 font-medium truncate">Chạm đá/cây trên khung preview để di chuyển</span>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" data-decor-op="scale" data-decor-delta="-0.15" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold">-</button>
+              <button type="button" data-decor-op="scale" data-decor-delta="0.15" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold">+</button>
+              <button type="button" data-decor-op="flip" data-decor-delta="0" class="px-2 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 text-xs font-semibold">Lật</button>
+              <button type="button" data-decor-op="delete" data-decor-delta="0" class="px-2 py-1 rounded-lg bg-rose-500/20 text-rose-300 text-xs font-semibold">Xóa</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 5: GIAO DIỆN MÀN HÌNH MÁY TÍNH -->
+        <div id="rpanel-theme" class="hidden space-y-3">
+          <div class="space-y-1.5">
+            <div class="text-xs font-bold text-slate-200">🎨 Bảng màu Phosphor màn hình máy tính:</div>
+            <div class="grid grid-cols-5 gap-1.5 text-[11px]">
+              <button type="button" data-theme="0" class="py-2 px-1 rounded-xl bg-white/[0.05] hover:bg-white/[0.12] border border-cyan-400/35 text-cyan-200 font-semibold">Deep Cyan</button>
+              <button type="button" data-theme="1" class="py-2 px-1 rounded-xl bg-white/[0.05] hover:bg-white/[0.12] border border-emerald-400/35 text-emerald-300 font-semibold">Green</button>
+              <button type="button" data-theme="2" class="py-2 px-1 rounded-xl bg-white/[0.05] hover:bg-white/[0.12] border border-amber-400/35 text-amber-300 font-semibold">Amber</button>
+              <button type="button" data-theme="3" class="py-2 px-1 rounded-xl bg-white/[0.05] hover:bg-white/[0.12] border border-fuchsia-400/35 text-fuchsia-300 font-semibold">Neon</button>
+              <button type="button" data-theme="4" class="py-2 px-1 rounded-xl bg-white/[0.05] hover:bg-white/[0.12] border border-sky-400/35 text-sky-200 font-semibold">Daylight</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button type="button" id="btn-toggle-crt" class="py-2.5 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-xs font-semibold text-slate-200">
+              📺 Bật/Tắt lưới CRT
+            </button>
+            <button type="button" id="btn-reset-tank" class="py-2.5 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-xs font-semibold text-rose-300">
+              ↺ Khôi phục bể mẫu
+            </button>
+          </div>
+        </div>
+
+      </div>
     </div>
   </div>
 
-  <div id="controls" class="hidden">
-    <button id="feed">🥡 Rắc cám</button>
-    <button id="bubble">🫧 Sủi oxy</button>
-    <button id="fish">🐟 Thêm cá</button>
+  <!-- Toast thông báo nổi -->
+  <div id="toast-pill" class="pointer-events-none fixed bottom-4 left-1/2 -translate-x-1/2 z-50 opacity-0 transition-opacity duration-200 px-3.5 py-1.5 rounded-full bg-slate-900/95 border border-cyan-400/45 text-cyan-200 text-xs font-medium backdrop-blur-xl shadow-xl">
+    Thông báo
   </div>
 
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script>
-  (() => {
-    const tank = document.querySelector('#tank');
-    const ctx = tank.getContext('2d');
-    const landing = document.querySelector('#landing');
-    const remote = document.querySelector('#remote');
-    const controls = document.querySelector('#controls');
-    const status = document.querySelector('#status');
-    const pinBox = document.querySelector('#pin');
-    const pinValue = document.querySelector('#pinValue');
-    let W=0,H=0,DPR=1,mode='landing',peer=null,conn=null,pin='';
-    let fishes=[],food=[],bubbles=[];
-    const colors=['#22d3ee','#fbbf24','#fb7185','#4ade80','#c084fc'];
+    (function () {
+      'use strict';
 
-    function resize(){
-      DPR=Math.min(devicePixelRatio||1,2); W=innerWidth; H=innerHeight;
-      tank.width=W*DPR; tank.height=H*DPR; ctx.setTransform(DPR,0,0,DPR,0,0);
-    }
-    addEventListener('resize',resize); resize();
+      /**
+       * ============================================================================
+       * 1. CẤU HÌNH P2P, BẢNG MÀU PHOSPHOR & 10 LOÀI SINH VẬT ASCII
+       * ============================================================================
+       */
+      const PEER_PREFIX = 'ascii-aqua-desk-v5-';
+      const PEER_CONFIG = {
+        debug: 0,
+        config: {
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' }
+          ]
+        }
+      };
 
-    function addFish(x=W*.5,y=H*.45){
-      const dir=Math.random()<.5?-1:1;
-      fishes.push({x,y,dir,vx:dir*(.5+Math.random()),vy:(Math.random()-.5)*.25,
-        phase:Math.random()*6.28,color:colors[Math.random()*colors.length|0]});
-    }
-    for(let i=0;i<12;i++) addFish(60+Math.random()*Math.max(120,W-120),100+Math.random()*Math.max(100,H*.55));
-    for(let i=0;i<20;i++) bubbles.push({x:Math.random()*W,y:Math.random()*H,v:.3+Math.random()});
+      const PHOSPHOR_THEMES = [
+        { id: 'cyan',     name: 'Deep Cyan',     bg: '#020813', wave: '#38bdf8', ray: 'rgba(56, 189, 248, 0.045)', glow: 10, border: '#0e7490' },
+        { id: 'terminal', name: 'Classic Green', bg: '#010a04', wave: '#4ade80', ray: 'rgba(74, 222, 128, 0.04)',  glow: 12, border: '#15803d' },
+        { id: 'amber',    name: 'Amber Retro',   bg: '#0d0601', wave: '#fbbf24', ray: 'rgba(251, 191, 36, 0.04)',  glow: 11, border: '#b45309' },
+        { id: 'neon',     name: 'Cyber Neon',    bg: '#060212', wave: '#e879f9', ray: 'rgba(232, 121, 249, 0.05)', glow: 14, border: '#86198f' },
+        { id: 'daylight', name: 'Daylight Reef', bg: '#041929', wave: '#7dd3fc', ray: 'rgba(125, 211, 252, 0.075)',glow: 7,  border: '#0284c7' }
+      ];
 
-    function draw(t){
-      ctx.fillStyle='#020813'; ctx.fillRect(0,0,W,H);
-      ctx.font='bold 13px monospace'; ctx.textAlign='center';
-      ctx.strokeStyle='rgba(56,189,248,.25)';
-      ctx.beginPath();
-      for(let x=0;x<W;x+=16){
-        const y=H*.82+Math.sin(x*.02+t*.0007)*8;
-        x?ctx.lineTo(x,y):ctx.moveTo(x,y);
+      const ASCII_CREATURES = [
+        {
+          id: 'neon',
+          name: 'Cá Neon',
+          preview: '><((°>',
+          rightFrames: [['><((°>'], ['><((º>']],
+          leftFrames:  [['<°))><'], ['<º))><']],
+          primary: '#22d3ee',
+          accent: '#f43f5e',
+          fontSize: 15,
+          speed: 2.3,
+          zone: 'mid',
+          names: ['Neon', 'Tia Chớp', 'Xanh Biếc', 'Sao Băng']
+        },
+        {
+          id: 'clown',
+          name: 'Cá Hề',
+          preview: '><(((º>',
+          rightFrames: [['  _   ', '><(((º>', '  ¯   '], ['  _   ', '><(((°>', '  ¯   ']],
+          leftFrames:  [['   _  ', '<º)))><', '   ¯  '], ['   _  ', '<°)))><', '   ¯  ']],
+          primary: '#fb923c',
+          accent: '#ffffff',
+          fontSize: 14,
+          speed: 1.5,
+          zone: 'mid',
+          names: ['Nemo', 'Marlin', 'Cam Sọc', 'San Hô']
+        },
+        {
+          id: 'angel',
+          name: 'Cá Thần Tiên',
+          preview: '>°)))彡',
+          rightFrames: [['  /|  ', '>°)))彡', '  \\|  '], ['  /|  ', '>°)))ミ', '  \\|  ']],
+          leftFrames:  [['  |\\  ', 'ミ(((°<', '  |/  '], ['  |\\  ', '彡(((°<', '  |/  ']],
+          primary: '#38bdf8',
+          accent: '#e2e8f0',
+          fontSize: 14,
+          speed: 1.3,
+          zone: 'mid',
+          names: ['Thiên Sứ', 'Cánh Buồm', 'Bạch Kim', 'Ngọc Bích']
+        },
+        {
+          id: 'betta',
+          name: 'Cá Betta',
+          preview: '≈≈><(((°>',
+          rightFrames: [[' ~≈_   ', '≈≈><(((°>', ' ~≈¯   '], [' ≈~_   ', '~≈><(((°>', ' ≈~¯   ']],
+          leftFrames:  [['   _≈~ ', '<°)))><≈≈', '   ¯≈~ '], ['   _~≈ ', '<°)))><~≈', '   ¯~≈ ']],
+          primary: '#f43f5e',
+          accent: '#fda4af',
+          fontSize: 14,
+          speed: 1.25,
+          zone: 'upper',
+          names: ['Huyết Long', 'Hoàng Đế', 'Rồng Đỏ', 'Phượng Hoàng']
+        },
+        {
+          id: 'puffer',
+          name: 'Cá Nóc',
+          preview: '(°)>',
+          rightFrames: [[' .-. ', '( ° )>', " '-' "], [' .-. ', '( º )>', " '-' "]],
+          leftFrames:  [[' .-. ', '<( ° )', " '-' "], [' .-. ', '<( º )', " '-' "]],
+          puffRight: ['   .-----.   ', '  / *   * \\  ', '(  ( o _ o )> )', '  \\ *   * /  ', "   '-----'   "],
+          puffLeft:  ['   .-----.   ', '  / *   * \\  ', '( <( o _ o )  )', '  \\ *   * /  ', "   '-----'   "],
+          primary: '#a3e635',
+          accent: '#fef08a',
+          fontSize: 14,
+          speed: 1.15,
+          zone: 'mid',
+          names: ['Bóng Bay', 'Bánh Bao', 'Cầu Gai', 'Ú Nu']
+        },
+        {
+          id: 'goldfish',
+          name: 'Cá Vàng',
+          preview: '><(((*>',
+          rightFrames: [['  _    ', '><(((*>', '  ¯    '], ['  _    ', '≥<(((*>', '  ¯    ']],
+          leftFrames:  [['    _  ', '<*)))><', '    ¯  '], ['    _  ', '<*)))≤', '    ¯  ']],
+          primary: '#fbbf24',
+          accent: '#fef3c7',
+          fontSize: 14,
+          speed: 1.55,
+          zone: 'mid',
+          names: ['Kim Ngư', 'Tài Lộc', 'Nắng Mai', 'Hoàng Kim']
+        },
+        {
+          id: 'discus',
+          name: 'Cá Dĩa',
+          preview: '(>°)))>',
+          rightFrames: [[' .---. ', '(>°)))>', " '---' "], [' .---. ', '(>º)))>', " '---' "]],
+          leftFrames:  [[' .---. ', '<(((°<)', " '---' "], [' .---. ', '<(((º<)', " '---' "]],
+          primary: '#c084fc',
+          accent: '#f0abfc',
+          fontSize: 14,
+          speed: 1.2,
+          zone: 'mid',
+          names: ['Lam Ngọc', 'Hoàng Gia', 'Thạch Anh', 'Bông Hồng']
+        },
+        {
+          id: 'guppy',
+          name: 'Cá Bảy Màu',
+          preview: '~><°>',
+          rightFrames: [['~><°>'], ['≈><°>']],
+          leftFrames:  [['<°><~'], ['<°><≈']],
+          primary: '#f472b6',
+          accent: '#fde047',
+          fontSize: 14,
+          speed: 1.95,
+          zone: 'upper',
+          names: ['Cầu Vồng', 'Đuôi Lụa', 'Tí Hon', 'Mùa Xuân']
+        },
+        {
+          id: 'corydoras',
+          name: 'Cá Chuột',
+          preview: '_/°)>',
+          rightFrames: [[' _/°)>', '  " " '], [' _/º)>', ' " "  ']],
+          leftFrames:  [['<(°\\_ ', ' " "  '], ['<(º\\_ ', '  " " ']],
+          primary: '#94a3b8',
+          accent: '#e2e8f0',
+          fontSize: 14,
+          speed: 1.35,
+          zone: 'bottom',
+          names: ['Panda', 'Sục Cát', 'Bạch Tạng', 'Dọn Bể']
+        },
+        {
+          id: 'crab',
+          name: 'Cua Đỏ',
+          preview: '(\\/) (°,,°) (\\/)',
+          rightFrames: [['(\\/) (°,,°) (\\/)', '  //  ||  \\\\  '], ['(v)  (°,,°)  (v)', ' //   ||   \\\\ ']],
+          leftFrames:  [['(\\/) (o,,o) (\\/)', '  //  ||  \\\\  '], ['(v)  (o,,o)  (v)', ' //   ||   \\\\ ']],
+          primary: '#f97316',
+          accent: '#fed7aa',
+          fontSize: 13,
+          speed: 0.58,
+          zone: 'floor',
+          names: ['Càng Đỏ', 'Krabby', 'Bò Ngang', 'Hiệp Sĩ']
+        }
+      ];
+
+      const FISH_PALETTE = [
+        { id: 'auto',    hex: null,      css: 'linear-gradient(135deg, #22d3ee, #fb923c)' },
+        { id: 'orange',  hex: '#fb923c', css: '#fb923c' },
+        { id: 'cyan',    hex: '#22d3ee', css: '#22d3ee' },
+        { id: 'gold',    hex: '#fbbf24', css: '#fbbf24' },
+        { id: 'ruby',    hex: '#fb7185', css: '#fb7185' },
+        { id: 'violet',  hex: '#c084fc', css: '#c084fc' },
+        { id: 'emerald', hex: '#34d399', css: '#34d399' },
+        { id: 'rainbow', hex: 'RAINBOW', css: 'linear-gradient(90deg,#f43f5e,#fbbf24,#4ade80,#38bdf8,#c084fc)' }
+      ];
+
+      const SUBSTRATE_STYLES = {
+        adasoil: {
+          topChars: ['~', '^', '-', '_'],
+          fillChars: ['▓', '▒', '░', '.'],
+          topColor: '#a8a29e',
+          colors: ['#78716c', '#57534e', '#44403c', '#292524']
+        },
+        goldensand: {
+          topChars: ['~', '.', '-', '~'],
+          fillChars: ['.', ':', '·', 'o'],
+          topColor: '#fbbf24',
+          colors: ['#f59e0b', '#d97706', '#b45309', '#92400e']
+        },
+        pebbles: {
+          topChars: ['o', 'O', '0', 'o'],
+          fillChars: ['o', 'O', '0', '·'],
+          topColor: '#cbd5e1',
+          colors: ['#94a3b8', '#cbd5e1', '#64748b', '#a8a29e']
+        },
+        coralsand: {
+          topChars: ['.', '·', '*', '.'],
+          fillChars: ['∴', '∵', '·', '.'],
+          topColor: '#f1f5f9',
+          colors: ['#e2e8f0', '#bae6fd', '#cbd5e1', '#94a3b8']
+        }
+      };
+
+      const HARDSCAPE_TEMPLATES = {
+        seiryu: {
+          label: 'Đá Tai Mèo',
+          mainColor: '#94a3b8',
+          highlightColor: '#e2e8f0',
+          lines: [
+            '      /\\      ',
+            '    _/  \\_    ',
+            '   / /\\/\\ \\   ',
+            ' _/ /    \\ \\_ ',
+            '/____________\\'
+          ]
+        },
+        boulder: {
+          label: 'Đá Cuội',
+          mainColor: '#a8a29e',
+          highlightColor: '#e7e5e4',
+          lines: [
+            '   .------.   ',
+            '  /  ~  ~  \\  ',
+            ' (   ≈  ≈   ) ',
+            '  \\________/  '
+          ]
+        },
+        driftwood: {
+          label: 'Gỗ Lũa Bonsai',
+          mainColor: '#d97706',
+          mossColor: '#34d399',
+          lines: [
+            '  (\\|/)  (\\|/) ',
+            '   \\  |  /  _/',
+            '    \\ | / _/  ',
+            '     \\|/ /    ',
+            '    _/ \\_     '
+          ]
+        },
+        cave: {
+          label: 'Hang Đá',
+          mainColor: '#64748b',
+          highlightColor: '#cbd5e1',
+          lines: [
+            '   .--------.   ',
+            '  /  ______  \\  ',
+            ' /  /      \\  \\ ',
+            '|  |  ....  |  |',
+            '|__|________|__|'
+          ]
+        }
+      };
+
+      /**
+       * ============================================================================
+       * 2. HỆ TỌA ĐỘ NEO ĐÁY CHUẨN CSS PIXEL (DÙNG CHUNG CHO MÁY 1 & MINI-PREVIEW)
+       * ============================================================================
+       */
+      const TERRAIN_POINTS = 65;
+
+      function getGroundY(rx, H, terrainArr) {
+        const clampedRx = Math.max(0, Math.min(1, rx));
+        const pos = clampedRx * (TERRAIN_POINTS - 1);
+        const i0 = Math.floor(pos);
+        const i1 = Math.min(TERRAIN_POINTS - 1, i0 + 1);
+        const frac = pos - i0;
+        const hRatio = terrainArr[i0] * (1 - frac) + terrainArr[i1] * frac;
+        return H - hRatio * H;
       }
-      ctx.stroke();
-      ctx.fillStyle='rgba(56,189,248,.12)';
-      ctx.fillRect(0,H*.82,W,H*.18);
-      ctx.fillStyle='#94a3b8';
-      for(let x=12;x<W;x+=18){
-        const y=H*.82+((x*7)%7);
-        ctx.fillText(['.',':','+'][(x/18|0)%3],x,y);
+
+      function getGroundedSpanY(rx, halfSpanRatio, H, terrainArr) {
+        const steps = 6;
+        let deepestY = getGroundY(rx, H, terrainArr);
+        for (let i = 0; i <= steps; i++) {
+          const sampleRx = Math.max(0, Math.min(1, rx - halfSpanRatio + (2 * halfSpanRatio * i) / steps));
+          const gy = getGroundY(sampleRx, H, terrainArr);
+          if (gy > deepestY) deepestY = gy;
+        }
+        return deepestY;
       }
-      ctx.fillStyle='rgba(125,211,252,.7)';
-      bubbles.forEach(b=>{
-        b.y-=b.v; b.x+=Math.sin(b.y*.02)*.25;
-        if(b.y<35){b.y=H*.82;b.x=Math.random()*W;}
-        ctx.fillText(['·','o','O'][b.v*3|0],b.x,b.y);
-      });
-      fishes.forEach(f=>{
-        f.phase+=.03; f.x+=f.vx; f.y+=f.vy+Math.sin(f.phase)*.12;
-        if(f.x<25||f.x>W-25){f.dir*=-1;f.vx*=-1;}
-        if(f.y<55)f.vy=Math.abs(f.vy);
-        if(f.y>H*.78)f.vy=-Math.abs(f.vy);
-        ctx.fillStyle=f.color;
-        ctx.shadowColor=f.color; ctx.shadowBlur=8;
-        ctx.fillText(f.dir>0?'&lt;&lt;((°&gt;':'&lt;°))&gt;&gt;',f.x,f.y);
-      });
-      ctx.shadowBlur=0;
-      food.forEach((p,i)=>{
-        p.y+=p.v; p.x+=Math.sin(p.a)*.25; p.a+=.06;
-        ctx.fillStyle=p.c; ctx.fillText(p.ch,p.x,p.y);
-        if(p.y>H*.82||p.life--<0) food.splice(i,1);
-      });
-      ctx.fillStyle='#38bdf8';
-      ctx.fillText('+ - '.repeat(Math.ceil(W/120)),W/2,27);
-      requestAnimationFrame(draw);
-    }
-    requestAnimationFrame(draw);
 
-    function drop(x=W*.5,y=45,count=7){
-      for(let i=0;i<count;i++) food.push({x:x+(Math.random()-.5)*50,y:y+Math.random()*12,
-        v:.55+Math.random()*.7,a:Math.random()*6,ch:['·','•','*'][i%3],c:'#fbbf24',life:800});
-    }
-    tank.addEventListener('pointerdown',e=>{
-      if(mode==='desktop') drop(e.clientX,e.clientY);
-      else if(mode==='remote') send({type:'feed',x:e.clientX/W,y:e.clientY/H});
-    });
+      function renderSceneryLayer(targetCtx, W, H, stateObj, time, options = {}) {
+        const {
+          terrainArr,
+          soilKind,
+          rocksList,
+          plantsList,
+          theme,
+          scaleFactor = 1.0,
+          selectedItem = null
+        } = stateObj;
 
-    function createPin(){
-      const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      return Array.from({length:4},()=>chars[Math.random()*chars.length|0]).join('');
-    }
-    function send(data){ if(conn&&conn.open){try{conn.send(data)}catch(e){}} }
-    function enterDesktop(){
-      mode='desktop'; landing.classList.add('hidden'); controls.classList.remove('hidden');
-      pin=createPin(); pinValue.textContent=pin; pinBox.classList.remove('hidden');
-      status.textContent='● Đang tạo phòng P2P';
-      if(!window.Peer){status.textContent='● Chế độ hiển thị (PeerJS chưa tải)';return;}
-      peer=new Peer('ascii-aqua-'+pin,{debug:0});
-      peer.on('open',()=>status.textContent='● Sẵn sàng kết nối');
-      peer.on('connection',c=>{
-        conn=c; status.textContent='● Đã kết nối thiết bị';
-        c.on('data',d=>{
-          if(d.type==='feed')drop(d.x*W,d.y*H,9);
-          if(d.type==='bubble')for(let i=0;i<24;i++)bubbles.push({x:W*(.2+Math.random()*.6),y:H*.82,v:.5+Math.random()});
-          if(d.type==='fish')addFish();
+        const st = SUBSTRATE_STYLES[soilKind] || SUBSTRATE_STYLES.adasoil;
+
+        // 1. Đá & Gỗ lũa (textBaseline = 'bottom' cắm sâu 4px xuống nền đất)
+        (rocksList || []).forEach(rock => {
+          const tpl = HARDSCAPE_TEMPLATES[rock.type] || HARDSCAPE_TEMPLATES.seiryu;
+          const rx = rock.normX;
+          const cx = rx * W;
+          const sc = (rock.scale || 1.0) * scaleFactor;
+          const fontSize = Math.max(8, Math.round(14 * sc));
+          const charW = fontSize * 0.61;
+          const lineH = fontSize * 1.04;
+
+          const validLines = tpl.lines.filter(l => l.trim().length > 0);
+          const maxChars = Math.max(...validLines.map(l => l.length));
+          const halfSpanRatio = ((maxChars * charW) * 0.42) / Math.max(1, W);
+          const anchorY = getGroundedSpanY(rx, halfSpanRatio, H, terrainArr) + 4;
+
+          targetCtx.save();
+          targetCtx.translate(cx, 0);
+          if (rock.flipped) targetCtx.scale(-1, 1);
+          targetCtx.font = `bold ${fontSize}px "JetBrains Mono", monospace`;
+          targetCtx.textAlign = 'center';
+          targetCtx.textBaseline = 'bottom';
+
+          const bottomLine = validLines[validLines.length - 1].trim();
+          if (bottomLine.length > 0) {
+            const padLen = Math.max(2, bottomLine.length - 1);
+            targetCtx.fillStyle = st.colors[0];
+            targetCtx.fillText(st.fillChars[1].repeat(padLen), 0, anchorY + 3);
+          }
+
+          const totalLines = validLines.length;
+          validLines.forEach((line, idx) => {
+            const stepsFromBottom = totalLines - 1 - idx;
+            const yPos = anchorY - stepsFromBottom * lineH;
+            if (rock.type === 'driftwood' && idx === 0) {
+              targetCtx.fillStyle = tpl.mossColor;
+              targetCtx.shadowColor = tpl.mossColor;
+              targetCtx.shadowBlur = theme.glow * 0.65;
+            } else {
+              targetCtx.fillStyle = idx < 2 ? (tpl.highlightColor || tpl.mainColor) : tpl.mainColor;
+              targetCtx.shadowBlur = 0;
+            }
+            targetCtx.fillText(line, 0, yPos);
+          });
+          targetCtx.restore();
+
+          if (selectedItem && selectedItem.kind === 'rock' && selectedItem.id === rock.id) {
+            const boxW = Math.max(28, maxChars * charW + 8);
+            const boxH = Math.max(20, totalLines * lineH + 6);
+            targetCtx.save();
+            targetCtx.strokeStyle = '#38bdf8';
+            targetCtx.lineWidth = 1.5;
+            targetCtx.setLineDash([4, 3]);
+            targetCtx.strokeRect(cx - boxW / 2, anchorY - boxH, boxW, boxH);
+            targetCtx.restore();
+          }
         });
-        c.on('close',()=>status.textContent='● Chờ thiết bị nối lại');
-      });
-    }
-    function enterRemote(){
-      mode='remote'; landing.classList.add('hidden'); remote.classList.remove('hidden');
-      controls.classList.remove('hidden'); pinBox.classList.add('hidden');
-    }
-    function join(){
-      pin=document.querySelector('#pinInput').value.trim().toUpper();
-      if(pin.length!==4){document.querySelector('#remoteStatus').textContent='Nhập đủ 4 ký tự';return;}
-      document.querySelector('#remoteStatus').textContent='Đang kết nối…';
-      if(!window.Peer){document.querySelector('#remoteStatus').textContent='Không tải được PeerJS';return;}
-      peer=new Peer({debug:0});
-      peer.on('open',()=>{
-        conn=peer.connect('ascii-aqua-'+pin,{reliable:true});
-        conn.on('open',()=>{
-          document.querySelector('#remoteStatus').textContent='Đã kết nối!';
-          status.textContent='● Thiết bị điều khiển';
-        });
-        conn.on('close',()=>document.querySelector('#remoteStatus').textContent='Mất kết nối');
-      });
-      peer.on('error',()=>document.querySelector('#remoteStatus').textContent='Không tìm thấy mã PIN');
-    }
-    document.querySelector('#desktop').onclick=enterDesktop;
-    document.querySelector('#remote').onclick=enterRemote;
-    document.querySelector('#join').onclick=join;
-    document.querySelector('#back').onclick=()=>location.reload();
-    document.querySelector('#feed').onclick=()=>mode==='desktop'?drop(W*.5,55,12):send({type:'feed',x:.5,y:.08});
-    document.querySelector('#bubble').onclick=()=>mode==='desktop'?forBubbles():send({type:'bubble'});
-    document.querySelector('#fish').onclick=()=>mode==='desktop'?addFish():send({type:'fish'});
-    function forBubbles(){for(let i=0;i<24;i++)bubbles.push({x:W*(.2+Math.random()*.6),y:H*.82,v:.5+Math.random()});}
 
-    const params=new URLSearchParams(location.search);
-    const auto=params.get('join');
-    if(auto){enterRemote();document.querySelector('#pinInput').value=auto.slice(0,4).toUpperCase();}
-  })();
+        // 2. Cây thủy sinh (gốc cắm sâu 4px xuống đất nền)
+        (plantsList || []).forEach(p => {
+          const rx = p.normX;
+          const cx = rx * W;
+          const sc = (p.scale || 1.0) * scaleFactor;
+          const fontSize = Math.max(8, Math.round(14 * sc));
+          const lineH = fontSize * 1.02;
+          const halfSpanRatio = (20 * sc) / Math.max(1, W);
+          const rootBaseY = getGroundedSpanY(rx, halfSpanRatio, H, terrainArr) + 4;
+
+          targetCtx.save();
+          targetCtx.translate(cx, 0);
+          if (p.flipped) targetCtx.scale(-1, 1);
+          targetCtx.textAlign = 'center';
+          targetCtx.textBaseline = 'bottom';
+
+          if (p.type === 'hornwort') {
+            const segs = Math.max(4, Math.round(7 * (p.scale || 1.0)));
+            targetCtx.font = `bold ${fontSize}px "JetBrains Mono", monospace`;
+            targetCtx.fillStyle = '#10b981';
+            targetCtx.shadowColor = '#10b981';
+            targetCtx.shadowBlur = theme.glow * 0.45;
+            for (let s = 0; s < segs; s++) {
+              const sway = Math.sin(time * 0.0024 + (p.phase || 0) + s * 0.55) * (s * 2.0 * scaleFactor);
+              targetCtx.fillText(s % 2 === 0 ? '(\\|/)' : '(/|\\)', sway, rootBaseY - s * lineH);
+            }
+          } else if (p.type === 'sagittaria') {
+            const blades = Math.max(2, Math.round(4 * (p.scale || 1.0)));
+            const fz = Math.max(8, Math.round(13 * sc));
+            const lh = fz * 1.02;
+            targetCtx.font = `bold ${fz}px "JetBrains Mono", monospace`;
+            targetCtx.fillStyle = '#84cc16';
+            for (let s = 0; s < blades; s++) {
+              const sway = Math.sin(time * 0.0026 + (p.phase || 0) + s * 0.6) * (s * 2.2 * scaleFactor);
+              targetCtx.fillText('\\|/_\\|/', sway, rootBaseY - s * lh);
+            }
+          } else if (p.type === 'anubias') {
+            targetCtx.font = `bold ${fontSize}px "JetBrains Mono", monospace`;
+            targetCtx.fillStyle = '#14b8a6';
+            const sway = Math.sin(time * 0.002 + (p.phase || 0)) * (1.8 * scaleFactor);
+            targetCtx.fillText(' (@@) ', sway, rootBaseY - lineH);
+            targetCtx.fillText('(@@)(@@)', sway * 0.5, rootBaseY);
+          } else if (p.type === 'lotus') {
+            targetCtx.font = `bold ${fontSize}px "JetBrains Mono", monospace`;
+            const sway = Math.sin(time * 0.0022 + (p.phase || 0)) * (2.5 * scaleFactor);
+            targetCtx.fillStyle = '#fb7185';
+            targetCtx.shadowColor = '#fb7185';
+            targetCtx.shadowBlur = theme.glow * 0.55;
+            targetCtx.fillText(' <@> ', sway, rootBaseY - lineH * 2);
+            targetCtx.shadowBlur = 0;
+            targetCtx.fillStyle = '#f43f5e';
+            targetCtx.fillText('(###)', sway * 0.7, rootBaseY - lineH);
+            targetCtx.fillStyle = '#10b981';
+            targetCtx.fillText(' \\|/ ', 0, rootBaseY);
+          } else if (p.type === 'frogbit') {
+            const fz = Math.max(8, Math.round(13 * sc));
+            const drift = Math.sin(time * 0.0015 + (p.phase || 0)) * (6 * scaleFactor);
+            const surfaceY = options.isMini ? Math.max(18, H * 0.16) : Math.max(36, H * 0.11);
+            targetCtx.font = `bold ${fz}px "JetBrains Mono", monospace`;
+            targetCtx.fillStyle = '#4ade80';
+            targetCtx.fillText('oOo.oOo.oOo', drift, surfaceY);
+            targetCtx.fillStyle = 'rgba(74, 222, 128, 0.55)';
+            targetCtx.fillText(' |   |   | ', drift, surfaceY + fz);
+          }
+          targetCtx.restore();
+
+          if (selectedItem && selectedItem.kind === 'plant' && selectedItem.id === p.id) {
+            const isFrogbit = p.type === 'frogbit';
+            const boxW = Math.max(28, 56 * sc);
+            const boxH = isFrogbit ? Math.max(18, 26 * sc) : Math.max(24, 54 * sc);
+            const boxY = isFrogbit ? (Math.max(18, H * 0.16) - 12) : (rootBaseY - boxH);
+            targetCtx.save();
+            targetCtx.strokeStyle = '#4ade80';
+            targetCtx.lineWidth = 1.5;
+            targetCtx.setLineDash([4, 3]);
+            targetCtx.strokeRect(cx - boxW / 2, boxY, boxW, boxH);
+            targetCtx.restore();
+          }
+        });
+
+        // 3. Lớp đất nền ASCII từ getGroundY(rx, H, terrainArr) xuống đáy
+        const cellW = Math.max(8, Math.round(12 * scaleFactor));
+        const cellH = Math.max(9, Math.round(13 * scaleFactor));
+        const sCols = Math.ceil(W / cellW);
+        const bottomLimit = options.isMini ? H : (H - 14);
+
+        targetCtx.save();
+        targetCtx.font = `${Math.max(8, Math.round(12 * scaleFactor))}px "JetBrains Mono", monospace`;
+        targetCtx.textAlign = 'center';
+        targetCtx.textBaseline = 'top';
+        for (let c = 0; c <= sCols; c++) {
+          const gx = c * cellW + cellW * 0.5;
+          const rx = gx / Math.max(1, W);
+          const topY = getGroundY(rx, H, terrainArr);
+          const rows = Math.ceil((bottomLimit - topY) / cellH);
+          for (let r = 0; r < rows; r++) {
+            const gy = topY + r * cellH;
+            if (gy > bottomLimit - 4) continue;
+            const seed = (c * 31 + r * 17) % 16;
+            if (r === 0) {
+              targetCtx.fillStyle = st.topColor;
+              targetCtx.fillText(st.topChars[seed % st.topChars.length], gx, gy);
+            } else {
+              const ratio = Math.min(1, r / Math.max(1, rows));
+              const cIdx = Math.min(st.colors.length - 1, Math.floor(ratio * st.colors.length));
+              targetCtx.fillStyle = st.colors[cIdx];
+              targetCtx.fillText(st.fillChars[seed % st.fillChars.length], gx, gy);
+            }
+          }
+        }
+
+        // Đường viền địa hình mặt đất
+        targetCtx.beginPath();
+        for (let i = 0; i < TERRAIN_POINTS; i++) {
+          const rx = i / (TERRAIN_POINTS - 1);
+          const px = rx * W;
+          const py = getGroundY(rx, H, terrainArr);
+          if (i === 0) targetCtx.moveTo(px, py);
+          else targetCtx.lineTo(px, py);
+        }
+        targetCtx.strokeStyle = st.topColor;
+        targetCtx.lineWidth = options.isMini ? 1.4 : 1.6;
+        targetCtx.stroke();
+        targetCtx.restore();
+      }
+
+      /**
+       * ============================================================================
+       * 3. TRẠNG THÁI CHUNG & TIỆN ÍCH
+       * ============================================================================
+       */
+      let appMode = 'landing'; // 'landing' | 'desktop' | 'remote'
+      let peer = null;
+      let activeConn = null;
+      let roomPin = '';
+      let wakeLockSentinel = null;
+      let isDesktopCardHidden = false;
+
+      let substrateKind = 'adasoil';
+      let terrain = new Array(TERRAIN_POINTS).fill(0.14);
+      let fishes = [];
+      let foods = [];
+      let bubbles = [];
+      let hardscapes = [];
+      let plants = [];
+      let shockwaves = [];
+      let floatPops = [];
+      let themeIdx = 0;
+      let crtEnabled = true;
+
+      let remoteAimIndicator = { active: false, normX: 0.5, tiltDeg: 0, lastAt: 0 };
+
+      const canvas = document.getElementById('aquarium-canvas');
+      const ctx = canvas.getContext('2d');
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+
+      function showToast(msg) {
+        const el = document.getElementById('toast-pill');
+        if (!el) return;
+        el.textContent = msg;
+        el.style.opacity = '1';
+        clearTimeout(el._timer);
+        el._timer = setTimeout(() => { el.style.opacity = '0'; }, 1900);
+      }
+
+      function generatePin() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let out = '';
+        for (let i = 0; i < 4; i++) {
+          out += chars[Math.floor(Math.random() * chars.length)];
+        }
+        return out;
+      }
+
+      function copyJoinLink() {
+        const base = `${window.location.origin}${window.location.pathname}`;
+        const url = `${base}?join=${roomPin}`;
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = url;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          showToast('📋 Đã sao chép link kết nối!');
+        } catch (e) {
+          showToast(`Mã PIN phòng: ${roomPin}`);
+        }
+      }
+
+      /**
+       * ============================================================================
+       * 4. CHẾ ĐỘ MÁY 1: MÀN HÌNH MÁY TÍNH (BỂ CÁ + LƯU LOCALSTORAGE + HOST P2P)
+       * ============================================================================
+       */
+      function enterDesktopHostMode(startHidden = false) {
+        appMode = 'desktop';
+        document.getElementById('setup-modal').classList.add('hidden');
+        document.getElementById('remote-view').classList.add('hidden');
+        document.getElementById('desktop-hud-layer').classList.remove('hidden');
+
+        setDesktopCardHidden(startHidden);
+        initDesktopHostPeer();
+      }
+
+      function setDesktopCardHidden(hide) {
+        isDesktopCardHidden = hide;
+        const card = document.getElementById('host-qr-card');
+        const trigger = document.getElementById('show-qr-trigger');
+        if (hide) {
+          card.classList.add('hidden');
+          trigger.classList.remove('hidden');
+        } else {
+          trigger.classList.add('hidden');
+          card.classList.remove('hidden');
+        }
+      }
+
+      async function toggleScreenWakeLock() {
+        const btn = document.getElementById('btn-wakelock');
+        try {
+          if (wakeLockSentinel) {
+            await wakeLockSentinel.release();
+            wakeLockSentinel = null;
+            btn.textContent = '☀️ Giữ sáng';
+            showToast('Đã tắt giữ sáng màn hình');
+            return;
+          }
+          if ('wakeLock' in navigator) {
+            wakeLockSentinel = await navigator.wakeLock.request('screen');
+            btn.textContent = '🔆 Đang giữ sáng';
+            showToast('☀️ Đã bật giữ sáng màn hình');
+          } else {
+            showToast('Trình duyệt không hỗ trợ Wake Lock');
+          }
+        } catch (e) {
+          showToast('Không thể bật giữ sáng màn hình');
+        }
+      }
+
+      function renderDesktopQR() {
+        const box = document.getElementById('host-qr-box');
+        if (!box) return;
+        box.innerHTML = '';
+
+        const base = `${window.location.origin}${window.location.pathname}`;
+        const joinUrl = base.startsWith('http') ? `${base}?join=${roomPin}` : `?join=${roomPin}`;
+
+        try {
+          if (typeof window.QRCode !== 'undefined') {
+            new window.QRCode(box, {
+              text: joinUrl,
+              width: 80,
+              height: 80,
+              colorDark: '#000000',
+              colorLight: '#ffffff',
+              correctLevel: window.QRCode.CorrectLevel.M
+            });
+            return;
+          }
+        } catch (e) {}
+
+        // Fallback SVG QR nếu CDN bị chặn
+        box.innerHTML = `
+          <svg viewBox="0 0 80 80" class="w-full h-full">
+            <rect width="80" height="80" fill="#ffffff"/>
+            <rect x="6" y="6" width="22" height="22" fill="none" stroke="#000" stroke-width="4"/>
+            <rect x="12" y="12" width="10" height="10" fill="#000"/>
+            <rect x="52" y="6" width="22" height="22" fill="none" stroke="#000" stroke-width="4"/>
+            <rect x="58" y="12" width="10" height="10" fill="#000"/>
+            <rect x="6" y="52" width="22" height="22" fill="none" stroke="#000" stroke-width="4"/>
+            <rect x="12" y="58" width="10" height="10" fill="#000"/>
+            <text x="44" y="56" font-family="monospace" font-size="13" font-weight="bold" fill="#000" text-anchor="middle">${roomPin}</text>
+          </svg>
+        `;
+      }
+
+      function initDesktopHostPeer() {
+        roomPin = generatePin();
+        document.getElementById('host-pin-text').textContent = roomPin;
+        document.getElementById('mini-pin-badge').textContent = roomPin;
+        renderDesktopQR();
+
+        try {
+          if (typeof window.Peer === 'undefined') {
+            document.getElementById('host-peer-status').textContent = 'Chế độ Offline (Mất CDN P2P)';
+            return;
+          }
+
+          if (peer) {
+            try { peer.destroy(); } catch (e) {}
+          }
+
+          peer = new window.Peer(PEER_PREFIX + roomPin, PEER_CONFIG);
+
+          peer.on('open', () => {
+            document.getElementById('host-peer-dot').className = 'w-2 h-2 rounded-full bg-cyan-400 animate-pulse shrink-0';
+            document.getElementById('host-peer-status').textContent = 'Sẵn sàng kết nối điện thoại';
+          });
+
+          peer.on('connection', (conn) => {
+            activeConn = conn;
+            document.getElementById('host-peer-dot').className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
+            document.getElementById('host-peer-status').textContent = 'Đã kết nối điện thoại!';
+
+            conn.on('open', () => {
+              pushStateToRemote();
+            });
+
+            conn.on('data', (msg) => handleRemoteMessage(msg));
+
+            conn.on('close', () => {
+              document.getElementById('host-peer-dot').className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0';
+              document.getElementById('host-peer-status').textContent = 'Chờ điện thoại nối lại';
+            });
+          });
+
+          peer.on('error', (err) => {
+            if (err && err.type === 'unavailable-id') {
+              initDesktopHostPeer();
+            } else {
+              document.getElementById('host-peer-status').textContent = 'Lỗi kết nối P2P';
+            }
+          });
+        } catch (e) {
+          document.getElementById('host-peer-status').textContent = 'Chế độ cục bộ';
+        }
+      }
+
+      function serializeAquariumState() {
+        return {
+          substrateKind,
+          terrain,
+          hardscapes,
+          plants,
+          themeIdx,
+          crtEnabled,
+          fishes: fishes.map(f => ({
+            id: f.id,
+            speciesId: f.speciesId,
+            name: f.name,
+            colorOverride: f.colorOverride,
+            scale: f.scale,
+            normX: f.x / Math.max(1, width),
+            normY: f.y / Math.max(1, height),
+            facing: f.facing
+          }))
+        };
+      }
+
+      function pushStateToRemote() {
+        if (activeConn && activeConn.open) {
+          try {
+            activeConn.send({ type: 'SYNC_STATE', state: serializeAquariumState() });
+          } catch (e) {}
+        }
+      }
+
+      function saveAquariumToDesktopStorage() {
+        if (appMode === 'remote') return; // Tuyệt đối không lưu localStorage trên điện thoại
+        try {
+          localStorage.setItem('ascii_aquarium_desktop_v5', JSON.stringify(serializeAquariumState()));
+        } catch (e) {}
+      }
+
+      function handleRemoteMessage(msg) {
+        if (!msg || !msg.type) return;
+
+        switch (msg.type) {
+          case 'REQUEST_SYNC':
+            pushStateToRemote();
+            break;
+
+          case 'DROP_FOOD':
+            dropFoodParticles(msg.normX * width, msg.normY * height, msg.foodKind || 'pellet', msg.count || 5);
+            break;
+
+          case 'POUCH_AIM':
+            remoteAimIndicator = {
+              active: Boolean(msg.active),
+              normX: Math.max(0.05, Math.min(0.95, msg.normX ?? 0.5)),
+              tiltDeg: msg.tiltDeg ?? 0,
+              lastAt: Date.now()
+            };
+            break;
+
+          case 'GLASS_KNOCK':
+            tapGlass(width * 0.5, height * 0.45);
+            break;
+
+          case 'BUBBLE_BURST':
+            spawnBubbleCluster(width * (0.2 + Math.random() * 0.6), height * 0.84, 18);
+            break;
+
+          case 'ADD_FISH': {
+            if (fishes.length >= 36) fishes.shift();
+            const nf = createFishEntity(msg.speciesId, {
+              name: msg.name,
+              colorOverride: msg.colorOverride,
+              scale: msg.scale || 1.0,
+              x: width * (0.25 + Math.random() * 0.5),
+              y: 78
+            });
+            fishes.push(nf);
+            spawnBubbleCluster(nf.x, nf.y, 7);
+            saveAquariumToDesktopStorage();
+            pushStateToRemote();
+            break;
+          }
+
+          case 'FISH_ACTION': {
+            const target = fishes.find(f => f.id === msg.fishId);
+            if (!target) break;
+            if (msg.action === 'feed') {
+              dropFoodParticles(target.x + target.facing * 24, Math.max(64, target.y - 24), 'pellet', 4);
+            } else if (msg.action === 'recolor') {
+              const idx = FISH_PALETTE.findIndex(c => c.hex === target.colorOverride);
+              target.colorOverride = FISH_PALETTE[(idx + 1) % FISH_PALETTE.length].hex;
+              saveAquariumToDesktopStorage();
+              pushStateToRemote();
+            } else if (msg.action === 'release') {
+              fishes = fishes.filter(f => f.id !== msg.fishId);
+              saveAquariumToDesktopStorage();
+              pushStateToRemote();
+            }
+            break;
+          }
+
+          case 'SET_SUBSTRATE':
+            if (SUBSTRATE_STYLES[msg.substrateKind]) {
+              substrateKind = msg.substrateKind;
+              saveAquariumToDesktopStorage();
+              pushStateToRemote();
+            }
+            break;
+
+          case 'TERRAIN_PRESET':
+            applyTerrainPreset(msg.preset);
+            saveAquariumToDesktopStorage();
+            pushStateToRemote();
+            break;
+
+          case 'SCULPT_TERRAIN':
+            sculptTerrainAt(msg.normX, msg.normY, msg.brushSpan || 0.09);
+            saveAquariumToDesktopStorage();
+            pushStateToRemote();
+            break;
+
+          case 'ADD_SCENERY':
+            if (msg.kind === 'rock') {
+              hardscapes.push({
+                id: 'rk_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+                type: msg.sceneryType,
+                normX: 0.25 + Math.random() * 0.5,
+                scale: 1.0,
+                flipped: false
+              });
+            } else if (msg.kind === 'plant') {
+              plants.push({
+                id: 'pl_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+                type: msg.sceneryType,
+                normX: 0.2 + Math.random() * 0.6,
+                scale: 1.0,
+                flipped: false,
+                phase: Math.random() * Math.PI * 2
+              });
+            }
+            saveAquariumToDesktopStorage();
+            pushStateToRemote();
+            break;
+
+          case 'MOVE_SCENERY': {
+            const list = msg.kind === 'rock' ? hardscapes : plants;
+            const item = list.find(i => i.id === msg.id);
+            if (item) {
+              item.normX = Math.max(0.06, Math.min(0.94, msg.normX));
+              saveAquariumToDesktopStorage();
+              pushStateToRemote();
+            }
+            break;
+          }
+
+          case 'EDIT_SCENERY': {
+            const list = msg.kind === 'rock' ? hardscapes : plants;
+            const item = list.find(i => i.id === msg.id);
+            if (msg.op === 'delete') {
+              if (msg.kind === 'rock') hardscapes = hardscapes.filter(r => r.id !== msg.id);
+              else plants = plants.filter(p => p.id !== msg.id);
+            } else if (item) {
+              if (msg.op === 'scale') item.scale = Math.max(0.65, Math.min(1.85, (item.scale || 1.0) + msg.delta));
+              if (msg.op === 'flip') item.flipped = !item.flipped;
+            }
+            saveAquariumToDesktopStorage();
+            pushStateToRemote();
+            break;
+          }
+
+          case 'SET_THEME':
+            themeIdx = (msg.themeIdx || 0) % PHOSPHOR_THEMES.length;
+            saveAquariumToDesktopStorage();
+            pushStateToRemote();
+            break;
+
+          case 'TOGGLE_CRT':
+            crtEnabled = !crtEnabled;
+            document.getElementById('crt-overlay').style.opacity = crtEnabled ? '0.75' : '0';
+            saveAquariumToDesktopStorage();
+            pushStateToRemote();
+            break;
+
+          case 'RESET_TANK':
+            try { localStorage.removeItem('ascii_aquarium_desktop_v5'); } catch (e) {}
+            initAquariumWorld();
+            pushStateToRemote();
+            break;
+        }
+      }
+
+      /**
+       * ============================================================================
+       * 5. MÔ PHỎNG VẬT LÝ & KẾT XUẤT BỂ CÁ THUẦN ASCII/UNICODE
+       * ============================================================================
+       */
+      function applyTerrainPreset(type) {
+        for (let i = 0; i < TERRAIN_POINTS; i++) {
+          const t = i / (TERRAIN_POINTS - 1);
+          if (type === 'flat') terrain[i] = 0.13;
+          else if (type === 'hills') {
+            const p1 = Math.exp(-Math.pow((t - 0.27) / 0.17, 2)) * 0.12;
+            const p2 = Math.exp(-Math.pow((t - 0.76) / 0.18, 2)) * 0.10;
+            terrain[i] = 0.11 + p1 + p2;
+          } else if (type === 'valley') {
+            const l = Math.exp(-Math.pow((t - 0.12) / 0.22, 2)) * 0.15;
+            const r = Math.exp(-Math.pow((t - 0.88) / 0.22, 2)) * 0.15;
+            terrain[i] = 0.09 + l + r;
+          } else if (type === 'slope') {
+            terrain[i] = 0.09 + t * 0.15;
+          }
+        }
+      }
+
+      function sculptTerrainAt(normX, normY, brushSpan = 0.09) {
+        const targetRatio = Math.max(0.08, Math.min(0.32, 1.0 - normY));
+        for (let i = 0; i < TERRAIN_POINTS; i++) {
+          const t = i / (TERRAIN_POINTS - 1);
+          const dist = Math.abs(t - normX);
+          if (dist < brushSpan) {
+            const w = Math.cos((dist / brushSpan) * (Math.PI / 2));
+            terrain[i] += (targetRatio - terrain[i]) * w * 0.45;
+          }
+        }
+      }
+
+      function createFishEntity(speciesId, opts = {}) {
+        const sp = ASCII_CREATURES.find(s => s.id === speciesId) || ASCII_CREATURES[0];
+        const dir = Math.random() > 0.5 ? 1 : -1;
+        const defaultName = sp.names[Math.floor(Math.random() * sp.names.length)];
+        const x = opts.x ?? (75 + Math.random() * Math.max(120, width - 150));
+        const rx = x / Math.max(1, width);
+        let y = opts.y;
+
+        if (y === undefined) {
+          if (sp.zone === 'floor') y = getGroundY(rx, height, terrain) - 10;
+          else if (sp.zone === 'bottom') y = getGroundY(rx, height, terrain) - 36 - Math.random() * 28;
+          else if (sp.zone === 'upper') y = 76 + Math.random() * (height * 0.28);
+          else y = 88 + Math.random() * Math.max(100, height - 200);
+        }
+
+        return {
+          id: opts.id || ('f_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+          speciesId: sp.id,
+          name: (opts.name && opts.name.trim()) ? opts.name.trim() : defaultName,
+          colorOverride: opts.colorOverride ?? null,
+          scale: opts.scale ?? 1.0,
+          x, y,
+          vx: dir * sp.speed * (0.85 + Math.random() * 0.3),
+          vy: sp.zone === 'floor' ? 0 : (Math.random() - 0.5) * 0.25,
+          facing: dir,
+          wanderAngle: dir === 1 ? 0 : Math.PI,
+          wigglePhase: Math.random() * Math.PI * 2,
+          puffTimer: 0,
+          scatterTimer: 0,
+          gatherTarget: null
+        };
+      }
+
+      function dropFoodParticles(px, py, kind = 'pellet', countOverride = null) {
+        const cfg = {
+          pellet: { n: 5, chars: ['·', '•', '*'], color: '#fbbf24', sink: 0.72 },
+          worm:   { n: 4, chars: ['~', '≈', '∫'], color: '#fb7185', sink: 0.50 },
+          wafer:  { n: 3, chars: ['●', '◉', '◎'], color: '#4ade80', sink: 1.48 }
+        }[kind] || { n: 5, chars: ['·', '•'], color: '#fbbf24', sink: 0.72 };
+
+        const total = countOverride || cfg.n;
+        for (let i = 0; i < total; i++) {
+          foods.push({
+            x: px + (Math.random() - 0.5) * 38,
+            y: py + (Math.random() - 0.5) * 14,
+            vy: cfg.sink * (0.85 + Math.random() * 0.35),
+            sway: Math.random() * Math.PI * 2,
+            char: cfg.chars[Math.floor(Math.random() * cfg.chars.length)],
+            color: cfg.color,
+            isBottom: kind === 'wafer',
+            life: 1200
+          });
+        }
+
+        shockwaves.push({ x: px, y: py, step: 0, maxStep: 14, alpha: 0.65 });
+        spawnBubbleCluster(px, py, 2);
+      }
+
+      function spawnBubbleCluster(px, py, count) {
+        for (let i = 0; i < count; i++) {
+          const b = createBubble(false);
+          b.x = px + (Math.random() - 0.5) * 28;
+          b.y = py + (Math.random() - 0.5) * 14;
+          bubbles.push(b);
+        }
+      }
+
+      function tapGlass(tx, ty) {
+        shockwaves.push({ x: tx, y: ty, step: 0, maxStep: 22, alpha: 0.95 });
+        fishes.forEach(fish => {
+          const dx = fish.x - tx;
+          const dy = fish.y - ty;
+          const dist = Math.hypot(dx, dy);
+          if (fish.speciesId === 'puffer' && dist < 320) fish.puffTimer = 190;
+          const sp = ASCII_CREATURES.find(s => s.id === fish.speciesId) || ASCII_CREATURES[0];
+          if (sp.zone === 'floor') return;
+          if (dist < 145) {
+            const ang = Math.atan2(dy, dx);
+            fish.vx = Math.cos(ang) * sp.speed * 2.2;
+            fish.vy = Math.sin(ang) * sp.speed * 1.6;
+            fish.scatterTimer = 25;
+          }
+          fish.gatherTarget = {
+            x: tx + (Math.random() - 0.5) * 85,
+            y: ty + (Math.random() - 0.5) * 55,
+            timer: 155
+          };
+        });
+      }
+
+      function createBubble(randomY = false) {
+        const chars = ['.', 'o', 'O', '°'];
+        return {
+          x: Math.random() * width,
+          y: randomY ? Math.random() * height : height - 56,
+          vy: 0.55 + Math.random() * 1.05,
+          wobble: Math.random() * Math.PI * 2,
+          char: chars[Math.floor(Math.random() * chars.length)],
+          alpha: 0.35 + Math.random() * 0.45
+        };
+      }
+
+      function initAquariumWorld() {
+        let restored = false;
+        try {
+          const raw = localStorage.getItem('ascii_aquarium_desktop_v5');
+          if (raw) {
+            const d = JSON.parse(raw);
+            if (d.substrateKind && SUBSTRATE_STYLES[d.substrateKind]) substrateKind = d.substrateKind;
+            if (Array.isArray(d.terrain) && d.terrain.length === TERRAIN_POINTS) terrain = d.terrain;
+            if (Array.isArray(d.hardscapes)) hardscapes = d.hardscapes;
+            if (Array.isArray(d.plants)) plants = d.plants;
+            if (typeof d.themeIdx === 'number') themeIdx = d.themeIdx;
+            if (Array.isArray(d.fishes) && d.fishes.length > 0) {
+              fishes = d.fishes.map(item => createFishEntity(item.speciesId, {
+                id: item.id,
+                name: item.name,
+                colorOverride: item.colorOverride,
+                scale: item.scale || 1.0,
+                x: (item.normX || 0.5) * width,
+                y: (item.normY || 0.5) * height
+              }));
+              restored = true;
+            }
+          }
+        } catch (e) {}
+
+        if (!restored) {
+          substrateKind = 'adasoil';
+          applyTerrainPreset('hills');
+          hardscapes = [
+            { id: 'rk1', type: 'seiryu', normX: 0.25, scale: 1.25, flipped: false },
+            { id: 'rk2', type: 'seiryu', normX: 0.36, scale: 0.9,  flipped: true },
+            { id: 'rk3', type: 'boulder', normX: 0.18, scale: 0.85, flipped: false },
+            { id: 'rk4', type: 'driftwood', normX: 0.77, scale: 1.18, flipped: false }
+          ];
+          plants = [
+            { id: 'pl1', type: 'hornwort',   normX: 0.10, scale: 1.15, flipped: false, phase: 0.3 },
+            { id: 'pl2', type: 'anubias',    normX: 0.31, scale: 1.0,  flipped: false, phase: 1.4 },
+            { id: 'pl3', type: 'sagittaria', normX: 0.47, scale: 1.05, flipped: false, phase: 2.0 },
+            { id: 'pl4', type: 'sagittaria', normX: 0.58, scale: 1.0,  flipped: true,  phase: 2.4 },
+            { id: 'pl5', type: 'lotus',      normX: 0.68, scale: 1.05, flipped: false, phase: 1.6 },
+            { id: 'pl6', type: 'hornwort',   normX: 0.89, scale: 1.18, flipped: false, phase: 2.8 },
+            { id: 'pl7', type: 'frogbit',    normX: 0.24, scale: 1.0,  flipped: false, phase: 0.6 },
+            { id: 'pl8', type: 'frogbit',    normX: 0.75, scale: 1.0,  flipped: true,  phase: 1.9 }
+          ];
+          const starter = [
+            'neon', 'neon', 'neon', 'neon',
+            'clown', 'clown',
+            'angel', 'betta', 'puffer',
+            'goldfish', 'discus', 'guppy',
+            'corydoras', 'crab'
+          ];
+          fishes = starter.map(id => createFishEntity(id));
+        }
+
+        bubbles = [];
+        for (let i = 0; i < 28; i++) bubbles.push(createBubble(true));
+      }
+
+      function stepPhysics() {
+        for (let i = foods.length - 1; i >= 0; i--) {
+          const f = foods[i];
+          f.sway += 0.055;
+          f.y += f.vy;
+          f.x += Math.sin(f.sway) * (f.isBottom ? 0.08 : 0.36);
+          f.life--;
+          const fy = getGroundY(f.x / Math.max(1, width), height, terrain) - 4;
+          if (f.y >= fy) { f.y = fy; f.vy = 0; }
+          if (f.life <= 0) foods.splice(i, 1);
+        }
+
+        const senseRadius = Math.min(width, height) * 0.82;
+
+        fishes.forEach(fish => {
+          const sp = ASCII_CREATURES.find(s => s.id === fish.speciesId) || ASCII_CREATURES[0];
+          fish.wigglePhase += 0.14;
+          if (fish.puffTimer > 0) fish.puffTimer--;
+
+          if (sp.zone === 'floor') {
+            let targetFood = null;
+            let bestD = 260;
+            for (let i = 0; i < foods.length; i++) {
+              const fy = getGroundY(foods[i].x / Math.max(1, width), height, terrain);
+              if (foods[i].y >= fy - 20) {
+                const d = Math.abs(foods[i].x - fish.x);
+                if (d < bestD) { bestD = d; targetFood = { idx: i, dx: foods[i].x - fish.x, dist: d }; }
+              }
+            }
+            if (targetFood) {
+              fish.vx = (Math.sign(targetFood.dx) || 1) * sp.speed * 1.5;
+              if (targetFood.dist < 22) {
+                foods.splice(targetFood.idx, 1);
+                floatPops.push({ x: fish.x, y: fish.y - 18, text: '+1', alpha: 1 });
+              }
+            } else if (Math.random() < 0.012) {
+              fish.vx = (Math.random() > 0.5 ? 1 : -1) * sp.speed;
+            }
+            fish.x += fish.vx;
+            if (fish.x < 44) { fish.x = 44; fish.vx = Math.abs(fish.vx); }
+            if (fish.x > width - 44) { fish.x = width - 44; fish.vx = -Math.abs(fish.vx); }
+            fish.y = getGroundY(fish.x / Math.max(1, width), height, terrain) - 10;
+            fish.facing = fish.vx >= 0 ? 1 : -1;
+            return;
+          }
+
+          let nearest = null;
+          let minD = senseRadius;
+          for (let i = 0; i < foods.length; i++) {
+            const dx = foods[i].x - fish.x;
+            const dy = foods[i].y - fish.y;
+            const d = Math.hypot(dx, dy);
+            const factor = (sp.zone === 'bottom' && foods[i].isBottom) ? 0.6 : 1.0;
+            if (d * factor < minD) { minD = d * factor; nearest = { idx: i, dx, dy, dist: d }; }
+          }
+
+          if (nearest) {
+            const chaseSpd = sp.speed * 1.9;
+            fish.vx += ((nearest.dx / (nearest.dist || 1)) * chaseSpd - fish.vx) * 0.095;
+            fish.vy += ((nearest.dy / (nearest.dist || 1)) * chaseSpd - fish.vy) * 0.095;
+            if (nearest.dist < 22) {
+              foods.splice(nearest.idx, 1);
+              fish.scale = Math.min(1.45, fish.scale + 0.012);
+              floatPops.push({ x: fish.x, y: fish.y - 16, text: '*', alpha: 1 });
+            }
+          } else if (fish.scatterTimer > 0) {
+            fish.scatterTimer--;
+            fish.vx *= 0.96;
+            fish.vy *= 0.96;
+          } else if (fish.gatherTarget && fish.gatherTarget.timer > 0) {
+            fish.gatherTarget.timer--;
+            const dx = fish.gatherTarget.x - fish.x;
+            const dy = fish.gatherTarget.y - fish.y;
+            const dist = Math.hypot(dx, dy) || 1;
+            fish.vx += ((dx / dist) * sp.speed * 1.3 - fish.vx) * 0.05;
+            fish.vy += ((dy / dist) * sp.speed * 1.3 - fish.vy) * 0.05;
+          } else {
+            fish.wanderAngle += (Math.random() - 0.5) * 0.12;
+            const tvx = Math.cos(fish.wanderAngle) * sp.speed;
+            let tvy = Math.sin(fish.wanderAngle) * (sp.speed * 0.3);
+            const floorLim = getGroundY(fish.x / Math.max(1, width), height, terrain) - 20;
+            if (sp.zone === 'bottom' && fish.y < floorLim - 55) tvy += 0.35;
+            if (sp.zone === 'upper' && fish.y > height * 0.45) tvy -= 0.3;
+            fish.vx += (tvx - fish.vx) * 0.025;
+            fish.vy += (tvy - fish.vy) * 0.03;
+          }
+
+          fish.x += fish.vx;
+          fish.y += fish.vy + Math.sin(fish.wigglePhase) * 0.14;
+          if (fish.vx > 0.15) fish.facing = 1;
+          else if (fish.vx < -0.15) fish.facing = -1;
+
+          const padX = 44;
+          const topLim = 52;
+          const botLim = getGroundY(fish.x / Math.max(1, width), height, terrain) - 18;
+          if (fish.x < padX) { fish.vx += 0.16; fish.wanderAngle = 0; }
+          else if (fish.x > width - padX) { fish.vx -= 0.16; fish.wanderAngle = Math.PI; }
+          if (fish.y < topLim) { fish.y = topLim; fish.vy = Math.abs(fish.vy) * 0.4; }
+          if (fish.y > botLim) { fish.y = botLim; fish.vy = -Math.abs(fish.vy) * 0.5; }
+        });
+
+        for (let i = bubbles.length - 1; i >= 0; i--) {
+          const b = bubbles[i];
+          b.wobble += 0.06;
+          b.y -= b.vy;
+          b.x += Math.sin(b.wobble) * 0.4;
+          if (b.y < 38) {
+            if (bubbles.length <= 30) bubbles[i] = createBubble(false);
+            else bubbles.splice(i, 1);
+          }
+        }
+
+        for (let i = shockwaves.length - 1; i >= 0; i--) {
+          shockwaves[i].step += 0.65;
+          shockwaves[i].alpha -= 0.035;
+          if (shockwaves[i].alpha <= 0 || shockwaves[i].step > shockwaves[i].maxStep) shockwaves.splice(i, 1);
+        }
+
+        for (let i = floatPops.length - 1; i >= 0; i--) {
+          floatPops[i].y -= 0.7;
+          floatPops[i].alpha -= 0.035;
+          if (floatPops[i].alpha <= 0) floatPops.splice(i, 1);
+        }
+      }
+
+      function resolveFishColor(fish, sp, time) {
+        if (fish.colorOverride === 'RAINBOW') {
+          const hue = (time * 0.08 + fish.x * 0.3) % 360;
+          return `hsl(${hue}, 92%, 65%)`;
+        }
+        return fish.colorOverride || sp.primary;
+      }
+
+      function drawDesktopAquarium(time) {
+        const th = PHOSPHOR_THEMES[themeIdx];
+        ctx.fillStyle = th.bg;
+        ctx.fillRect(0, 0, width, height);
+
+        // Tia sáng nước nhẹ nhàng
+        ctx.save();
+        for (let i = 0; i < 4; i++) {
+          const rayX = width * (0.18 + i * 0.21) + Math.sin(time * 0.0006 + i) * 32;
+          const grad = ctx.createLinearGradient(rayX, 40, rayX + 55, height * 0.75);
+          grad.addColorStop(0, th.ray);
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(rayX - 28, 40);
+          ctx.lineTo(rayX + 28, 40);
+          ctx.lineTo(rayX + 95, height * 0.75);
+          ctx.lineTo(rayX - 45, height * 0.75);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        // Khung viền bể ASCII
+        ctx.save();
+        ctx.font = '12px "JetBrains Mono", monospace';
+        ctx.fillStyle = th.border;
+        ctx.globalAlpha = 0.55;
+        const margin = 10;
+        const charW = 7.4;
+        const cols = Math.floor((width - margin * 2) / charW);
+        const topBar = '+' + '-'.repeat(Math.max(2, cols - 2)) + '+';
+        ctx.fillText(topBar, width / 2, margin);
+        ctx.fillText(topBar, width / 2, height - margin);
+        for (let y = margin + 14; y < height - margin; y += 14) {
+          ctx.fillText('|', margin, y);
+          ctx.fillText('|', width - margin, y);
+        }
+        ctx.restore();
+
+        // Đồng hồ góc trên phải
+        const now = new Date();
+        const clockStr = `[ ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} ]`;
+        ctx.save();
+        ctx.font = 'bold 12px "JetBrains Mono", monospace';
+        ctx.fillStyle = th.wave;
+        ctx.globalAlpha = 0.72;
+        ctx.fillText(clockStr, width - 54, 26);
+        ctx.restore();
+
+        // Mặt nước gợn sóng ASCII
+        ctx.font = 'bold 13px "JetBrains Mono", monospace';
+        ctx.fillStyle = th.wave;
+        ctx.shadowColor = th.wave;
+        ctx.shadowBlur = th.glow;
+        const step = 24;
+        const shift = Math.floor(time * 0.024) % step;
+        let waveRow = '';
+        for (let x = -step; x < width + step; x += step) waveRow += '~^~ ';
+        ctx.fillText(waveRow, width / 2 + shift - 12, 42);
+        ctx.shadowBlur = 0;
+
+        // Tia định vị gói cám từ điện thoại trên mặt nước Máy 1
+        if (remoteAimIndicator.active && Date.now() - remoteAimIndicator.lastAt < 2500) {
+          const aimX = remoteAimIndicator.normX * width;
+          ctx.save();
+          ctx.font = 'bold 13px "JetBrains Mono", monospace';
+          ctx.fillStyle = '#fbbf24';
+          ctx.shadowColor = '#fbbf24';
+          ctx.shadowBlur = 10;
+          ctx.fillText('[ ▼ ]', aimX, 26);
+
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.32)';
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(aimX, 38);
+          ctx.lineTo(aimX, 115);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Vẽ Đá, Gỗ lũa, Cây thủy sinh & Địa hình đất nền neo đáy chuẩn CSS pixel
+        renderSceneryLayer(ctx, width, height, {
+          terrainArr: terrain,
+          soilKind: substrateKind,
+          rocksList: hardscapes,
+          plantsList: plants,
+          theme: th,
+          scaleFactor: 1.0
+        }, time, { isMini: false });
+
+        // Bong bóng khí
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '13px "JetBrains Mono", monospace';
+        bubbles.forEach(b => {
+          ctx.fillStyle = `rgba(125, 211, 252, ${b.alpha})`;
+          ctx.fillText(b.char, b.x, b.y);
+        });
+
+        // Thức ăn rơi
+        ctx.font = 'bold 15px "JetBrains Mono", monospace';
+        foods.forEach(f => {
+          ctx.save();
+          ctx.shadowColor = f.color;
+          ctx.shadowBlur = th.glow + 2;
+          ctx.fillStyle = f.color;
+          ctx.fillText(f.char, f.x, f.y);
+          ctx.restore();
+        });
+
+        // Đàn cá ASCII nhiều dòng
+        const frameIdx = Math.floor(time / 230) % 2;
+        fishes.forEach(fish => {
+          const sp = ASCII_CREATURES.find(s => s.id === fish.speciesId) || ASCII_CREATURES[0];
+          let lines = fish.facing === 1 ? sp.rightFrames[frameIdx] : sp.leftFrames[frameIdx];
+          if (sp.id === 'puffer' && fish.puffTimer > 0) {
+            lines = fish.facing === 1 ? sp.puffRight : sp.puffLeft;
+          }
+          const fontSize = Math.round(sp.fontSize * fish.scale);
+          const lineH = fontSize * 1.02;
+          const bodyColor = resolveFishColor(fish, sp, time);
+          const accentColor = sp.accent || '#ffffff';
+
+          ctx.save();
+          ctx.font = `bold ${fontSize}px "JetBrains Mono", monospace`;
+          ctx.shadowColor = bodyColor;
+          ctx.shadowBlur = th.glow;
+          const startY = fish.y - ((lines.length - 1) * lineH) / 2;
+
+          lines.forEach((lineStr, rowIdx) => {
+            const yPos = startY + rowIdx * lineH;
+            const cw = fontSize * 0.61;
+            const startX = fish.x - ((lineStr.length - 1) * cw) / 2;
+            for (let c = 0; c < lineStr.length; c++) {
+              const ch = lineStr[c];
+              if (ch === ' ') continue;
+              if (ch === '°' || ch === 'º' || ch === 'o') ctx.fillStyle = '#ffffff';
+              else if (ch === '≈' || ch === '~' || ch === '彡' || ch === 'ミ' || ch === '*') ctx.fillStyle = accentColor;
+              else ctx.fillStyle = bodyColor;
+              ctx.fillText(ch, startX + c * cw, yPos);
+            }
+          });
+          ctx.restore();
+        });
+
+        // Sóng gõ kính ((( )))
+        ctx.font = 'bold 14px "JetBrains Mono", monospace';
+        shockwaves.forEach(sw => {
+          const gap = Math.round(sw.step * 4.2);
+          ctx.save();
+          ctx.fillStyle = `rgba(56, 189, 248, ${sw.alpha})`;
+          ctx.shadowColor = '#38bdf8';
+          ctx.shadowBlur = 8;
+          ctx.fillText('(((', sw.x - gap, sw.y);
+          ctx.fillText(')))', sw.x + gap, sw.y);
+          ctx.restore();
+        });
+
+        // Điểm cộng đớp mồi
+        ctx.font = 'bold 13px "JetBrains Mono", monospace';
+        floatPops.forEach(fp => {
+          ctx.fillStyle = `rgba(74, 222, 128, ${fp.alpha})`;
+          ctx.fillText(fp.text, fp.x, fp.y);
+        });
+      }
+
+      function desktopAnimationLoop(time) {
+        stepPhysics();
+        drawDesktopAquarium(time);
+        requestAnimationFrame(desktopAnimationLoop);
+      }
+
+      function resizeDesktopCanvas() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      // Tương tác trực tiếp bằng chuột trên màn hình Máy 1 (Click thả mồi, nhấp đúp gõ kính)
+      let lastDesktopClickAt = 0;
+      canvas.addEventListener('pointerdown', (e) => {
+        if (appMode !== 'desktop') return;
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        const now = Date.now();
+        if (now - lastDesktopClickAt < 260) {
+          tapGlass(x, y);
+        } else {
+          dropFoodParticles(x, y, 'pellet', 5);
+        }
+        lastDesktopClickAt = now;
+      });
+
+      // Phím tắt H hoặc Esc để ẩn/hiện thẻ QR trên Máy 1
+      window.addEventListener('keydown', (e) => {
+        if (appMode !== 'desktop') return;
+        if (e.key === 'h' || e.key === 'H' || e.key === 'Escape') {
+          setDesktopCardHidden(!isDesktopCardHidden);
+        }
+      });
+
+      /**
+       * ============================================================================
+       * 6. CHẾ ĐỘ MÁY 2: ĐIỆN THOẠI ĐIỀU KHIỂN & GÓI CÁM NGHIÊNG/LẮC (STATELESS)
+       * ============================================================================
+       */
+      let remoteTab = 'feed';
+      let remoteFood = 'pellet';
+      let remoteSpeciesId = 'neon';
+      let remoteColorId = 'auto';
+      let remoteFishScale = 1.0;
+      let remoteBrushSpan = 0.09;
+      let targetHostPin = '';
+      let syncedState = null;
+      let selectedPreviewDecor = null;
+      let draggingPreviewDecor = null;
+      let isPreviewPointerDown = false;
+      let lastPreviewSendAt = 0;
+      let joinRetryTimer = null;
+      let joinRetryAttempt = 0;
+
+      // Trạng thái Gói Cám Nghiêng & Lắc Cổ Tay
+      let pouchTiltDeg = 0;
+      let pouchPitchDeg = 35;
+      let pouchShakeVel = 0;
+      let pouchParticles = [];
+      let lastPouchPourAt = 0;
+      let lastAimEmitAt = 0;
+      let sensorListening = false;
+      let pouchAudioCtx = null;
+
+      const previewCanvas = document.getElementById('preview-canvas');
+      const previewCtx = previewCanvas.getContext('2d');
+      const pouchCanvas = document.getElementById('pouch-canvas');
+      const pouchCtx = pouchCanvas ? pouchCanvas.getContext('2d') : null;
+
+      function playShakeCrinkleSound() {
+        try {
+          if (!pouchAudioCtx) {
+            pouchAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          }
+          if (pouchAudioCtx.state === 'suspended') pouchAudioCtx.resume();
+          const now = pouchAudioCtx.currentTime;
+          const osc = pouchAudioCtx.createOscillator();
+          const gain = pouchAudioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(620 + Math.random() * 260, now);
+          osc.frequency.exponentialRampToValueAtTime(180, now + 0.055);
+          gain.gain.setValueAtTime(0.05, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+          osc.connect(gain);
+          gain.connect(pouchAudioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.065);
+        } catch (e) {}
+      }
+
+      function getAimNormXFromTilt() {
+        const clamped = Math.max(-55, Math.min(55, pouchTiltDeg));
+        return 0.5 + (clamped / 55) * 0.45;
+      }
+
+      function emitPouchAimIfNeeded() {
+        const now = Date.now();
+        if (now - lastAimEmitAt < 90) return;
+        lastAimEmitAt = now;
+        const aimX = getAimNormXFromTilt();
+        const badge = document.getElementById('pouch-status-badge');
+        if (badge) {
+          badge.textContent = `Góc: ${Math.round(pouchTiltDeg)}° | Vị trí: ${Math.round(aimX * 100)}%`;
+        }
+        if (remoteTab === 'feed' && activeConn && activeConn.open) {
+          try {
+            activeConn.send({
+              type: 'POUCH_AIM',
+              active: true,
+              normX: aimX,
+              tiltDeg: pouchTiltDeg
+            });
+          } catch (e) {}
+        }
+      }
+
+      function dispenseFoodFromPouch(pelletCount = 3) {
+        const now = Date.now();
+        if (now - lastPouchPourAt < 115) return;
+        lastPouchPourAt = now;
+
+        const aimNormX = getAimNormXFromTilt();
+        emitCommand({
+          type: 'DROP_FOOD',
+          normX: aimNormX,
+          normY: 0.09,
+          foodKind: remoteFood,
+          count: pelletCount
+        });
+
+        const pw = pouchCanvas ? pouchCanvas.getBoundingClientRect().width : 300;
+        const ph = pouchCanvas ? pouchCanvas.getBoundingClientRect().height : 112;
+        const rad = (pouchTiltDeg * Math.PI) / 180;
+        const mouthX = pw * aimNormX + Math.sin(rad) * 24;
+        const mouthY = ph * 0.48 + Math.cos(rad) * 18;
+        const colorMap = { pellet: '#fbbf24', worm: '#fb7185', wafer: '#4ade80' };
+
+        for (let i = 0; i < pelletCount + 1; i++) {
+          pouchParticles.push({
+            x: mouthX + (Math.random() - 0.5) * 12,
+            y: mouthY,
+            vx: Math.sin(rad) * 1.4 + (Math.random() - 0.5) * 1.2,
+            vy: 1.8 + Math.random() * 1.6,
+            char: remoteFood === 'worm' ? '~' : (remoteFood === 'wafer' ? '●' : '•'),
+            color: colorMap[remoteFood] || '#fbbf24',
+            alpha: 1
+          });
+        }
+
+        if (navigator.vibrate) navigator.vibrate(18);
+        playShakeCrinkleSound();
+      }
+
+      function onSimulatedTiltInput(val) {
+        pouchTiltDeg = parseFloat(val) || 0;
+        pouchPitchDeg = 42;
+        emitPouchAimIfNeeded();
+        if (Math.abs(pouchTiltDeg) >= 24) {
+          dispenseFoodFromPouch(2);
+        }
+      }
+
+      function triggerManualPouchShake() {
+        pouchShakeVel = 14;
+        dispenseFoodFromPouch(5);
+      }
+
+      async function enableMotionSensors() {
+        const btn = document.getElementById('btn-sensor-perm');
+        try {
+          if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+            const res1 = await DeviceOrientationEvent.requestPermission();
+            if (res1 !== 'granted') {
+              showToast('Bạn chưa cấp quyền cảm biến nghiêng');
+              return;
+            }
+          }
+          if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+            await DeviceMotionEvent.requestPermission().catch(() => {});
+          }
+        } catch (e) {}
+
+        if (!sensorListening) {
+          sensorListening = true;
+          window.addEventListener('deviceorientation', (e) => {
+            if (e.gamma === null && e.beta === null) return;
+            const rawGamma = Math.max(-65, Math.min(65, e.gamma || 0));
+            pouchTiltDeg += (rawGamma - pouchTiltDeg) * 0.35;
+            pouchPitchDeg = e.beta ?? 35;
+
+            const slider = document.getElementById('sim-tilt-slider');
+            if (slider) slider.value = Math.round(pouchTiltDeg);
+
+            emitPouchAimIfNeeded();
+
+            if (remoteTab === 'feed' && (Math.abs(pouchTiltDeg) > 26 || (pouchPitchDeg < 22 && pouchPitchDeg > -45))) {
+              dispenseFoodFromPouch(2);
+            }
+          });
+
+          window.addEventListener('devicemotion', (e) => {
+            const acc = e.acceleration || e.accelerationIncludingGravity;
+            if (!acc) return;
+            const mag = Math.hypot(acc.x || 0, acc.y || 0, acc.z || 0);
+            const threshold = e.acceleration ? 6.5 : 15.5;
+            if (mag > threshold) {
+              pouchShakeVel = Math.min(18, mag);
+              if (remoteTab === 'feed') {
+                dispenseFoodFromPouch(4);
+              }
+            }
+          });
+        }
+
+        if (btn) {
+          btn.textContent = '✅ Đã bật nghiêng & lắc';
+          btn.className = 'px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[10px] font-bold transition';
+        }
+        showToast('📱 Hãy nghiêng & lắc nhẹ điện thoại để rắc cám!');
+      }
+
+      function resizePouchCanvas() {
+        if (!pouchCanvas) return;
+        const rect = pouchCanvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        pouchCanvas.width = Math.round(rect.width * dpr);
+        pouchCanvas.height = Math.round(rect.height * dpr);
+        pouchCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function renderFoodPouchCanvas() {
+        if (!pouchCanvas || !pouchCtx) return;
+        const rect = pouchCanvas.getBoundingClientRect();
+        const pw = rect.width;
+        const ph = rect.height;
+        if (!pw || !ph) return;
+
+        pouchCtx.clearRect(0, 0, pw, ph);
+
+        const aimNormX = getAimNormXFromTilt();
+        const cx = pw * aimNormX;
+        const cy = ph * 0.42;
+        const shakeOffsetX = Math.sin(Date.now() * 0.06) * pouchShakeVel * 0.5;
+        pouchShakeVel *= 0.86;
+
+        pouchCtx.save();
+        pouchCtx.strokeStyle = 'rgba(251, 191, 36, 0.28)';
+        pouchCtx.setLineDash([3, 3]);
+        pouchCtx.beginPath();
+        pouchCtx.moveTo(cx, cy + 16);
+        pouchCtx.lineTo(cx, ph);
+        pouchCtx.stroke();
+        pouchCtx.restore();
+
+        const labelMap = { pellet: 'CÁM CÁ', worm: 'TRÙN CHỈ', wafer: 'VIÊN TẢO' };
+        const pouchArt = [
+          ' .------------. ',
+          ' |~ ~ ~ ~ ~ ~ | ',
+          ` |[=== ${labelMap[remoteFood] || 'CÁM CÁ'} ===]| `,
+          ' |  ><(((º>   | ',
+          " '\\__________/'"
+        ];
+
+        pouchCtx.save();
+        pouchCtx.translate(cx + shakeOffsetX, cy);
+        const tiltSign = pouchTiltDeg >= 0 ? 1 : -1;
+        const visualAngle = ((pouchTiltDeg * 1.45) + tiltSign * 35) * (Math.PI / 180);
+        pouchCtx.rotate(visualAngle);
+
+        pouchCtx.font = 'bold 11px "JetBrains Mono", monospace';
+        pouchCtx.textAlign = 'center';
+        pouchCtx.textBaseline = 'middle';
+        pouchCtx.fillStyle = '#fbbf24';
+        pouchCtx.shadowColor = 'rgba(251, 191, 36, 0.45)';
+        pouchCtx.shadowBlur = 8;
+
+        pouchArt.forEach((line, i) => {
+          pouchCtx.fillText(line, 0, (i - 2) * 12);
+        });
+        pouchCtx.restore();
+
+        pouchCtx.font = 'bold 13px "JetBrains Mono", monospace';
+        pouchCtx.textAlign = 'center';
+        for (let i = pouchParticles.length - 1; i >= 0; i--) {
+          const pt = pouchParticles[i];
+          pt.x += pt.vx;
+          pt.y += pt.vy;
+          pt.alpha -= 0.03;
+          if (pt.alpha <= 0 || pt.y > ph) {
+            pouchParticles.splice(i, 1);
+            continue;
+          }
+          pouchCtx.save();
+          pouchCtx.globalAlpha = pt.alpha;
+          pouchCtx.fillStyle = pt.color;
+          pouchCtx.fillText(pt.char, pt.x, pt.y);
+          pouchCtx.restore();
+        }
+      }
+
+      function enterPhoneRemoteMode(autoPin = '') {
+        appMode = 'remote';
+        document.getElementById('setup-modal').classList.add('hidden');
+        document.getElementById('desktop-hud-layer').classList.add('hidden');
+        document.getElementById('remote-view').classList.remove('hidden');
+
+        buildPhoneRemoteUI();
+
+        if (autoPin && autoPin.length === 4) {
+          document.getElementById('remote-pin-input').value = autoPin;
+          connectToDesktopHost(autoPin, true);
+        } else {
+          showManualPinBox();
+        }
+      }
+
+      function backToRoleSelector() {
+        clearTimeout(joinRetryTimer);
+        if (peer) {
+          try { peer.destroy(); } catch (e) {}
+        }
+        appMode = 'landing';
+        document.getElementById('desktop-hud-layer').classList.add('hidden');
+        document.getElementById('remote-view').classList.add('hidden');
+        document.getElementById('setup-modal').classList.remove('hidden');
+      }
+
+      function showManualPinBox() {
+        clearTimeout(joinRetryTimer);
+        document.getElementById('auto-join-overlay').classList.add('hidden');
+        document.getElementById('remote-manual-box').classList.remove('hidden');
+        document.getElementById('btn-join-room').disabled = false;
+      }
+
+      function manualRetryJoin() {
+        if (!targetHostPin) return;
+        joinRetryAttempt = 0;
+        connectToDesktopHost(targetHostPin, true);
+      }
+
+      function connectToDesktopHost(rawPin, isAutoFlow = false) {
+        const cleanPin = (rawPin || '').trim().toUpperCase();
+        if (cleanPin.length !== 4) {
+          document.getElementById('remote-manual-status').textContent = 'Vui lòng nhập đủ 4 ký tự mã PIN.';
+          return;
+        }
+
+        try {
+          if (typeof window.Peer === 'undefined') {
+            document.getElementById('remote-manual-status').textContent = 'Không tải được thư viện P2P. Kiểm tra kết nối mạng!';
+            return;
+          }
+        } catch (e) {}
+
+        targetHostPin = cleanPin;
+        clearTimeout(joinRetryTimer);
+
+        if (isAutoFlow) {
+          document.getElementById('remote-manual-box').classList.add('hidden');
+          document.getElementById('auto-join-overlay').classList.remove('hidden');
+          document.getElementById('remote-auto-title').textContent = 'Đang kết nối tới màn hình máy tính...';
+          document.getElementById('remote-auto-sub').textContent = joinRetryAttempt > 0
+            ? `Phòng [${cleanPin}] — Thử lại lần ${joinRetryAttempt}/5...`
+            : `Đang tìm phòng [${cleanPin}] trên mạng P2P`;
+        } else {
+          document.getElementById('remote-manual-status').textContent = `Đang kết nối tới [${cleanPin}]...`;
+          document.getElementById('btn-join-room').disabled = true;
+        }
+
+        if (peer) {
+          try { peer.destroy(); } catch (e) {}
+        }
+
+        try {
+          peer = new window.Peer(PEER_CONFIG);
+
+          peer.on('open', () => {
+            const conn = peer.connect(PEER_PREFIX + cleanPin, { reliable: true });
+            activeConn = conn;
+
+            conn.on('open', () => {
+              clearTimeout(joinRetryTimer);
+              joinRetryAttempt = 0;
+              document.getElementById('remote-connect-screen').classList.add('hidden');
+              document.getElementById('remote-studio-ui').classList.remove('hidden');
+              document.getElementById('remote-room-tag').textContent = cleanPin;
+              document.getElementById('remote-status-dot').className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse';
+
+              resizeMiniPreviewCanvas();
+              resizePouchCanvas();
+              requestAnimationFrame(miniPreviewLoop);
+              conn.send({ type: 'REQUEST_SYNC' });
+              emitPouchAimIfNeeded();
+              showToast(`Đã nối với màn hình máy tính [${cleanPin}]`);
+            });
+
+            conn.on('data', (msg) => {
+              if (msg && msg.type === 'SYNC_STATE') {
+                syncedState = msg.state;
+                refreshRemoteLists();
+              }
+            });
+
+            conn.on('close', () => {
+              document.getElementById('remote-status-dot').className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
+              showToast('Mất kết nối với màn hình máy tính');
+            });
+          });
+
+          peer.on('error', () => {
+            scheduleJoinRetry(cleanPin, isAutoFlow);
+          });
+        } catch (e) {
+          scheduleJoinRetry(cleanPin, isAutoFlow);
+        }
+
+        joinRetryTimer = setTimeout(() => {
+          if (!activeConn || !activeConn.open) {
+            scheduleJoinRetry(cleanPin, isAutoFlow);
+          }
+        }, 2500);
+      }
+
+      function scheduleJoinRetry(pin, isAutoFlow) {
+        clearTimeout(joinRetryTimer);
+        if (joinRetryAttempt < 5) {
+          joinRetryAttempt++;
+          connectToDesktopHost(pin, isAutoFlow);
+        } else {
+          if (isAutoFlow) {
+            document.getElementById('remote-auto-sub').textContent = `Không tìm thấy phòng [${pin}] sau 5 lần thử. Đảm bảo máy tính đang mở bể cá rồi bấm Thử lại ngay.`;
+          } else {
+            document.getElementById('btn-join-room').disabled = false;
+            document.getElementById('remote-manual-status').textContent = 'Không tìm thấy màn hình máy tính này. Kiểm tra lại mã PIN!';
+          }
+        }
+      }
+
+      function emitCommand(payload) {
+        if (activeConn && activeConn.open) {
+          try {
+            activeConn.send(payload);
+          } catch (e) {}
+        } else {
+          showToast('Chưa kết nối với màn hình máy tính');
+        }
+      }
+
+      function buildPhoneRemoteUI() {
+        const row = document.getElementById('remote-species-row');
+        row.innerHTML = '';
+        ASCII_CREATURES.forEach(sp => {
+          const active = sp.id === remoteSpeciesId;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `shrink-0 w-24 p-2 rounded-xl border text-center transition flex flex-col items-center justify-between ${
+            active ? 'bg-cyan-500/20 border-cyan-400/70' : 'bg-slate-950/75 border-white/10'
+          }`;
+          btn.innerHTML = `
+            <div class="w-full py-1 rounded-lg bg-slate-900 font-ascii text-xs font-bold overflow-hidden whitespace-nowrap" style="color:${sp.primary}">
+              ${sp.preview}
+            </div>
+            <span class="text-[11px] mt-1 ${active ? 'text-cyan-200 font-bold' : 'text-slate-300'}">${sp.name}</span>
+          `;
+          btn.addEventListener('click', () => {
+            remoteSpeciesId = sp.id;
+            buildPhoneRemoteUI();
+          });
+          row.appendChild(btn);
+        });
+
+        const colorRow = document.getElementById('remote-color-row');
+        colorRow.innerHTML = '';
+        FISH_PALETTE.forEach(c => {
+          const active = c.id === remoteColorId;
+          const dot = document.createElement('button');
+          dot.type = 'button';
+          dot.className = `w-5 h-5 rounded-full border transition ${active ? 'border-white scale-125' : 'border-white/25 opacity-80'}`;
+          dot.style.background = c.css;
+          dot.addEventListener('click', () => {
+            remoteColorId = c.id;
+            buildPhoneRemoteUI();
+          });
+          colorRow.appendChild(dot);
+        });
+      }
+
+      function refreshRemoteLists() {
+        if (!syncedState) return;
+        document.getElementById('remote-fish-total').textContent = syncedState.fishes.length;
+
+        const listEl = document.getElementById('remote-active-fishes');
+        listEl.innerHTML = '';
+        syncedState.fishes.forEach(f => {
+          const sp = ASCII_CREATURES.find(s => s.id === f.speciesId) || ASCII_CREATURES[0];
+          const card = document.createElement('div');
+          card.className = 'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-950/85 border border-white/10 text-xs';
+
+          const leftInfo = document.createElement('div');
+          leftInfo.className = 'min-w-0 flex items-center gap-2';
+          leftInfo.innerHTML = `
+            <span class="font-ascii font-bold text-xs" style="color:${f.colorOverride && f.colorOverride !== 'RAINBOW' ? f.colorOverride : sp.primary}">${sp.preview}</span>
+            <span class="font-semibold text-white truncate">${f.name}</span>
+          `;
+
+          const btnGroup = document.createElement('div');
+          btnGroup.className = 'flex items-center gap-1 shrink-0';
+
+          const feedBtn = document.createElement('button');
+          feedBtn.type = 'button';
+          feedBtn.className = 'px-2 py-1 rounded-lg bg-amber-500/20 text-amber-200 text-[10px] font-bold';
+          feedBtn.textContent = '🍤';
+          feedBtn.title = 'Cho ăn riêng';
+          feedBtn.addEventListener('click', () => emitCommand({ type: 'FISH_ACTION', fishId: f.id, action: 'feed' }));
+
+          const colorBtn = document.createElement('button');
+          colorBtn.type = 'button';
+          colorBtn.className = 'px-2 py-1 rounded-lg bg-cyan-500/20 text-cyan-200 text-[10px] font-bold';
+          colorBtn.textContent = '🎨';
+          colorBtn.title = 'Đổi màu';
+          colorBtn.addEventListener('click', () => emitCommand({ type: 'FISH_ACTION', fishId: f.id, action: 'recolor' }));
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'px-2 py-1 rounded-lg bg-rose-500/20 text-rose-300 text-[10px] font-bold';
+          delBtn.textContent = '✕';
+          delBtn.title = 'Xóa cá';
+          delBtn.addEventListener('click', () => emitCommand({ type: 'FISH_ACTION', fishId: f.id, action: 'release' }));
+
+          btnGroup.append(feedBtn, colorBtn, delBtn);
+          card.append(leftInfo, btnGroup);
+          listEl.appendChild(card);
+        });
+      }
+
+      function switchRemoteTab(tab) {
+        remoteTab = tab;
+        ['feed', 'fish', 'soil', 'decor', 'theme'].forEach(t => {
+          const btn = document.getElementById(`rtab-${t}`);
+          btn.className = t === tab
+            ? 'py-2 px-1 rounded-xl bg-cyan-400/20 border border-cyan-400/45 text-cyan-200 text-[11px] sm:text-xs font-bold transition'
+            : 'py-2 px-1 rounded-xl hover:bg-white/5 border border-transparent text-slate-300 text-[11px] sm:text-xs font-semibold transition';
+          document.getElementById(`rpanel-${t}`).classList.add('hidden');
+        });
+        document.getElementById(`rpanel-${tab}`).classList.remove('hidden');
+
+        const pill = document.getElementById('preview-hint-pill');
+        if (tab === 'soil') pill.textContent = '⛰️ Vuốt trên khung preview để nặn đồi đất trên máy tính';
+        else if (tab === 'decor') pill.textContent = '🪨 Chạm và kéo đá/cây trên khung preview để di chuyển';
+        else pill.textContent = '🥡 Nghiêng gói cám bên dưới hoặc chạm để thả mồi';
+
+        if (tab === 'feed') {
+          setTimeout(resizePouchCanvas, 20);
+          emitPouchAimIfNeeded();
+        } else {
+          emitCommand({ type: 'POUCH_AIM', active: false });
+        }
+      }
+
+      /**
+       * ============================================================================
+       * 7. MINI-PREVIEW ĐỒNG BỘ TỶ LỆ & NEO ĐÁY CHUẨN XÁC TRÊN MÁY 2
+       * ============================================================================
+       */
+      function resizeMiniPreviewCanvas() {
+        const rect = previewCanvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        previewCanvas.width = Math.round(rect.width * dpr);
+        previewCanvas.height = Math.round(rect.height * dpr);
+        previewCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function renderMiniPreview(time) {
+        const rect = previewCanvas.getBoundingClientRect();
+        const pw = rect.width;
+        const ph = rect.height;
+        if (!pw || !ph) return;
+
+        const th = syncedState ? PHOSPHOR_THEMES[syncedState.themeIdx || 0] : PHOSPHOR_THEMES[0];
+        previewCtx.fillStyle = th.bg;
+        previewCtx.fillRect(0, 0, pw, ph);
+
+        if (!syncedState) return;
+
+        const tArr = syncedState.terrain || new Array(TERRAIN_POINTS).fill(0.14);
+        const scaleFactor = Math.max(0.45, pw / 960);
+
+        renderSceneryLayer(previewCtx, pw, ph, {
+          terrainArr: tArr,
+          soilKind: syncedState.substrateKind || 'adasoil',
+          rocksList: syncedState.hardscapes || [],
+          plantsList: syncedState.plants || [],
+          theme: th,
+          scaleFactor,
+          selectedItem: selectedPreviewDecor
+        }, time, { isMini: true });
+
+        previewCtx.textAlign = 'center';
+        previewCtx.textBaseline = 'middle';
+        previewCtx.font = `bold ${Math.max(9, Math.round(12 * scaleFactor))}px "JetBrains Mono", monospace`;
+
+        (syncedState.fishes || []).forEach(f => {
+          const sp = ASCII_CREATURES.find(s => s.id === f.speciesId) || ASCII_CREATURES[0];
+          previewCtx.fillStyle = (f.colorOverride && f.colorOverride !== 'RAINBOW') ? f.colorOverride : sp.primary;
+          const fx = f.normX * pw;
+          const fy = sp.zone === 'floor'
+            ? (getGroundY(f.normX, ph, tArr) - 2)
+            : (f.normY * ph);
+          previewCtx.fillText(f.facing === 1 ? '><>' : '<><', fx, fy);
+        });
+
+        if (remoteTab === 'feed') {
+          const aimX = getAimNormXFromTilt() * pw;
+          previewCtx.save();
+          previewCtx.fillStyle = '#fbbf24';
+          previewCtx.font = 'bold 11px "JetBrains Mono", monospace';
+          previewCtx.fillText('▼', aimX, 12);
+          previewCtx.restore();
+        }
+      }
+
+      function miniPreviewLoop(time) {
+        renderMiniPreview(time);
+        if (remoteTab === 'feed') renderFoodPouchCanvas();
+        requestAnimationFrame(miniPreviewLoop);
+      }
+
+      function getPreviewNormalizedCoords(e) {
+        const rect = previewCanvas.getBoundingClientRect();
+        return {
+          normX: Math.max(0.04, Math.min(0.96, (e.clientX - rect.left) / rect.width)),
+          normY: Math.max(0.08, Math.min(0.94, (e.clientY - rect.top) / rect.height)),
+          pw: rect.width,
+          ph: rect.height
+        };
+      }
+
+      previewCanvas.addEventListener('pointerdown', (e) => {
+        const { normX, normY, ph } = getPreviewNormalizedCoords(e);
+        isPreviewPointerDown = true;
+
+        if (remoteTab === 'soil') {
+          emitCommand({ type: 'SCULPT_TERRAIN', normX, normY, brushSpan: remoteBrushSpan });
+          return;
+        }
+
+        if (remoteTab === 'decor' && syncedState) {
+          const tArr = syncedState.terrain || new Array(TERRAIN_POINTS).fill(0.14);
+          let hit = null;
+
+          for (const r of (syncedState.hardscapes || [])) {
+            const groundNormY = getGroundY(r.normX, ph, tArr) / ph;
+            if (Math.abs(r.normX - normX) < 0.08 && Math.abs((groundNormY - 0.08) - normY) < 0.18) {
+              hit = { kind: 'rock', id: r.id, label: HARDSCAPE_TEMPLATES[r.type]?.label || 'Đá' };
+              break;
+            }
+          }
+          if (!hit) {
+            for (const p of (syncedState.plants || [])) {
+              const targetNormY = p.type === 'frogbit' ? 0.16 : (getGroundY(p.normX, ph, tArr) / ph - 0.1);
+              if (Math.abs(p.normX - normX) < 0.08 && Math.abs(targetNormY - normY) < 0.2) {
+                hit = { kind: 'plant', id: p.id, label: 'Cây thủy sinh' };
+                break;
+              }
+            }
+          }
+
+          if (hit) {
+            selectedPreviewDecor = hit;
+            draggingPreviewDecor = hit;
+            document.getElementById('remote-selected-decor-label').textContent = `Đang chọn: ${hit.label}`;
+          }
+          return;
+        }
+
+        lastPreviewSendAt = Date.now();
+        emitCommand({ type: 'DROP_FOOD', normX, normY, foodKind: remoteFood });
+      });
+
+      previewCanvas.addEventListener('pointermove', (e) => {
+        if (!isPreviewPointerDown) return;
+        const { normX, normY } = getPreviewNormalizedCoords(e);
+        const now = Date.now();
+
+        if (remoteTab === 'soil' && now - lastPreviewSendAt > 65) {
+          lastPreviewSendAt = now;
+          emitCommand({ type: 'SCULPT_TERRAIN', normX, normY, brushSpan: remoteBrushSpan });
+          return;
+        }
+
+        if (remoteTab === 'decor' && draggingPreviewDecor && now - lastPreviewSendAt > 55) {
+          lastPreviewSendAt = now;
+          emitCommand({
+            type: 'MOVE_SCENERY',
+            kind: draggingPreviewDecor.kind,
+            id: draggingPreviewDecor.id,
+            normX
+          });
+          return;
+        }
+
+        if (remoteTab === 'feed' && now - lastPreviewSendAt > 130) {
+          lastPreviewSendAt = now;
+          emitCommand({ type: 'DROP_FOOD', normX, normY, foodKind: remoteFood });
+        }
+      });
+
+      window.addEventListener('pointerup', () => {
+        isPreviewPointerDown = false;
+        draggingPreviewDecor = null;
+      });
+
+      window.addEventListener('resize', () => {
+        resizeDesktopCanvas();
+        if (appMode === 'remote') {
+          resizeMiniPreviewCanvas();
+          resizePouchCanvas();
+        }
+      });
+
+      /**
+       * ============================================================================
+       * 8. GẮN TOÀN BỘ SỰ KIỆN NÚT BẤM TRỰC TIẾP TRONG DOMCONTENTLOADED
+       * ============================================================================
+       */
+      function bindAllInteractiveControls() {
+        // Màn hình chọn vai trò
+        document.getElementById('btn-select-desktop').addEventListener('click', () => enterDesktopHostMode(false));
+        document.getElementById('btn-select-remote').addEventListener('click', () => enterPhoneRemoteMode(''));
+        document.getElementById('btn-select-zen').addEventListener('click', () => enterDesktopHostMode(true));
+
+        // Thẻ điều khiển trên Máy 1
+        document.getElementById('btn-hide-card').addEventListener('click', () => setDesktopCardHidden(true));
+        document.getElementById('show-qr-trigger').addEventListener('click', () => setDesktopCardHidden(false));
+        document.getElementById('btn-wakelock').addEventListener('click', toggleScreenWakeLock);
+        document.getElementById('btn-copy-link').addEventListener('click', copyJoinLink);
+        document.getElementById('btn-host-switch-role').addEventListener('click', backToRoleSelector);
+
+        // Màn hình kết nối trên Máy 2
+        document.getElementById('btn-retry-auto').addEventListener('click', manualRetryJoin);
+        document.getElementById('btn-show-manual').addEventListener('click', showManualPinBox);
+        document.getElementById('btn-join-room').addEventListener('click', () => {
+          connectToDesktopHost(document.getElementById('remote-pin-input').value, false);
+        });
+        document.getElementById('btn-back-role').addEventListener('click', backToRoleSelector);
+        document.getElementById('btn-studio-reconnect').addEventListener('click', manualRetryJoin);
+
+        // 5 tab trên Máy 2
+        document.querySelectorAll('[data-rtab]').forEach(btn => {
+          btn.addEventListener('click', () => switchRemoteTab(btn.getAttribute('data-rtab')));
+        });
+
+        // Tab 1: Gói cám nghiêng & lắc + gõ kính
+        document.getElementById('btn-sensor-perm').addEventListener('click', enableMotionSensors);
+        document.getElementById('sim-tilt-slider').addEventListener('input', (e) => onSimulatedTiltInput(e.target.value));
+        document.getElementById('btn-shake-pouch').addEventListener('click', triggerManualPouchShake);
+
+        document.querySelectorAll('[data-food]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            remoteFood = btn.getAttribute('data-food');
+            document.querySelectorAll('[data-food]').forEach(b => {
+              b.className = b.getAttribute('data-food') === remoteFood
+                ? 'p-2 rounded-xl border text-left transition bg-amber-500/20 border-amber-400/60 text-amber-100'
+                : 'p-2 rounded-xl border text-left transition bg-white/[0.04] border-white/10 text-slate-300';
+            });
+          });
+        });
+
+        document.getElementById('btn-glass-knock').addEventListener('click', () => {
+          if (navigator.vibrate) navigator.vibrate(45);
+          emitCommand({ type: 'GLASS_KNOCK' });
+          showToast('🔔 Đã gõ kính trên máy tính');
+        });
+        document.getElementById('btn-bubble-burst').addEventListener('click', () => {
+          emitCommand({ type: 'BUBBLE_BURST' });
+        });
+
+        // Tab 2: Đàn cá
+        document.querySelectorAll('[data-scale]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            remoteFishScale = parseFloat(btn.getAttribute('data-scale'));
+            document.querySelectorAll('[data-scale]').forEach(b => {
+              b.className = parseFloat(b.getAttribute('data-scale')) === remoteFishScale
+                ? 'px-2 py-1 rounded-lg bg-cyan-500/25 text-cyan-200 font-bold'
+                : 'px-2 py-1 rounded-lg text-slate-400';
+            });
+          });
+        });
+
+        document.getElementById('btn-spawn-fish').addEventListener('click', () => {
+          const inp = document.getElementById('remote-fish-name');
+          const sw = FISH_PALETTE.find(c => c.id === remoteColorId);
+          emitCommand({
+            type: 'ADD_FISH',
+            speciesId: remoteSpeciesId,
+            name: inp.value,
+            colorOverride: sw ? sw.hex : null,
+            scale: remoteFishScale
+          });
+          inp.value = '';
+          showToast('🐟 Đã thả cá mới vào bể máy tính');
+        });
+
+        // Tab 3: Đất nền
+        document.querySelectorAll('[data-soil]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const sKind = btn.getAttribute('data-soil');
+            document.querySelectorAll('[data-soil]').forEach(b => {
+              b.className = b.getAttribute('data-soil') === sKind
+                ? 'p-2 rounded-xl border text-left transition bg-amber-500/20 border-amber-400/60 text-amber-100'
+                : 'p-2 rounded-xl border text-left transition bg-white/[0.04] border-white/10 text-slate-300';
+            });
+            emitCommand({ type: 'SET_SUBSTRATE', substrateKind: sKind });
+          });
+        });
+
+        document.getElementById('soil-brush-slider').addEventListener('input', (e) => {
+          remoteBrushSpan = parseFloat(e.target.value);
+        });
+
+        document.querySelectorAll('[data-preset]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            emitCommand({ type: 'TERRAIN_PRESET', preset: btn.getAttribute('data-preset') });
+          });
+        });
+
+        // Tab 4: Đá & Cây
+        document.querySelectorAll('[data-add-kind]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            emitCommand({
+              type: 'ADD_SCENERY',
+              kind: btn.getAttribute('data-add-kind'),
+              sceneryType: btn.getAttribute('data-add-type')
+            });
+            showToast('Đã thêm tiểu cảnh lên máy tính');
+          });
+        });
+
+        document.querySelectorAll('[data-decor-op]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            if (!selectedPreviewDecor) {
+              showToast('Hãy chạm chọn đá hoặc cây trên khung preview trước');
+              return;
+            }
+            const op = btn.getAttribute('data-decor-op');
+            const delta = parseFloat(btn.getAttribute('data-decor-delta'));
+            emitCommand({
+              type: 'EDIT_SCENERY',
+              kind: selectedPreviewDecor.kind,
+              id: selectedPreviewDecor.id,
+              op,
+              delta
+            });
+            if (op === 'delete') {
+              selectedPreviewDecor = null;
+              document.getElementById('remote-selected-decor-label').textContent = 'Chạm đá/cây trên khung preview để di chuyển';
+            }
+          });
+        });
+
+        // Tab 5: Giao diện & Reset
+        document.querySelectorAll('[data-theme]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            emitCommand({ type: 'SET_THEME', themeIdx: parseInt(btn.getAttribute('data-theme'), 10) });
+          });
+        });
+        document.getElementById('btn-toggle-crt').addEventListener('click', () => {
+          emitCommand({ type: 'TOGGLE_CRT' });
+        });
+        document.getElementById('btn-reset-tank').addEventListener('click', () => {
+          emitCommand({ type: 'RESET_TANK' });
+          showToast('↺ Đã khôi phục bể mẫu trên máy tính');
+        });
+      }
+
+      function extractPinFromLocation() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const qPin = params.get('join') || params.get('pin');
+          if (qPin && qPin.trim().length === 4) return qPin.trim().toUpperCase();
+
+          const hash = window.location.hash.replace(/^#/, '');
+          if (hash) {
+            const hParams = new URLSearchParams(hash);
+            const hPin = hParams.get('join') || hParams.get('pin') || (hash.length === 4 ? hash : '');
+            if (hPin && hPin.trim().length === 4) return hPin.trim().toUpperCase();
+          }
+        } catch (e) {}
+        return '';
+      }
+
+      document.addEventListener('DOMContentLoaded', () => {
+        // 1. Gắn sự kiện click/chạm ngay lập tức trước mọi thư viện ngoài
+        bindAllInteractiveControls();
+
+        // 2. Khởi tạo bể cá ASCII chạy nền mượt mà
+        resizeDesktopCanvas();
+        initAquariumWorld();
+        requestAnimationFrame(desktopAnimationLoop);
+
+        // 3. Tự động nối nếu mở từ QR Code (?join=PIN hoặc #join=PIN)
+        const autoPin = extractPinFromLocation();
+        if (autoPin) {
+          enterPhoneRemoteMode(autoPin);
+        }
+      });
+    })();
   </script>
 </body>
 </html>
